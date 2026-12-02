@@ -1,0 +1,716 @@
+.slot {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+}
+
+.slot::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: rgba(255, 255, 255, 0.1);
+    opacity: 0;
+    z-index: 1;
+    pointer-events: none;
+}
+
+.slot::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: rgba(255, 255, 255, 0.4);
+    opacity: 0;
+    pointer-events: none;
+}
+
+.slot:hover::after {
+    opacity: 1;
+}
+
+.slot:hover::before {
+    opacity: 1;
+}
+
+.held {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: calc(16px * var(--item-scale));
+    height: calc(16px * var(--item-scale));
+    transform: translate(-50%, -50%);
+    image-rendering: pixelated;
+    pointer-events: none;
+    z-index: 10;
+}
+
+.held[hidden] {
+    display: none;
+}
+
+.css3d {
+    position: absolute;
+    inset: 0;
+    display: none;
+    transform-style: preserve-3d;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.mc3d-model {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 0;
+    height: 0;
+    transform-style: preserve-3d;
+    transform-origin: 0 0 0;
+}
+
+.mc3d-face {
+    position: absolute;
+    left: 0;
+    top: 0;
+    background-repeat: no-repeat;
+    image-rendering: pixelated;
+    backface-visibility: visible;
+}
+
+.mc3d-flat {
+    position: absolute;
+    inset: 0;
+}
+
+.mc3d-flat-layer {
+    position: absolute;
+    inset: 0;
+    background-repeat: no-repeat;
+    image-rendering: pixelated;
+}
+
+body.mode-css3d .css3d {
+    display: block;
+}
+
+.held-css {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 16px;
+    height: 16px;
+    transform: translate(-50%, -50%) scale(var(--item-scale));
+    transform-origin: 50% 50%;
+    pointer-events: none;
+    z-index: 10;
+    display: none;
+}
+
+body.mode-css3d .held-css:not([hidden]) {
+    display: block;
+}
+
+body.mode-css3d .held {
+    display: none !important;
+}
+
+.held-css[hidden] {
+    display: none;
+}
+
+.notice {
+    position: fixed;
+    left: 50%;
+    bottom: 12px;
+    transform: translateX(-50%);
+    margin: 0;
+    padding: 6px 12px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.55);
+    color: #c9c9d1;
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: nowrap;
+}
+
+.notice code {
+    color: #ffd75e;
+}
+
+.slot .count {
+    position: absolute;
+    right: -1.2px;
+    bottom: -1px;
+    z-index: 2;
+    font-family: Minecraft, Unifont;
+    font-size: 9px;
+    line-height: 9px;
+    color: #fff;
+    text-shadow: 1px 1px 0 #3f3f3f;
+    white-space: nowrap;
+    user-select: none;
+    pointer-events: none;
+    text-rendering: optimizeLegibility;
+}
+
+.held-count {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 18px;
+    height: 18px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    transform: translate(-50%, -50%) scale(var(--item-scale));
+    transform-origin: 50% 50%;
+    font-family: Minecraft, Unifont;
+    font-size: 9px;
+    line-height: 9px;
+    color: #fff;
+    text-shadow: 1px 1px 0 #3f3f3f;
+    white-space: nowrap;
+    user-select: none;
+    pointer-events: none;
+    z-index: 11;
+    text-rendering: geometricPrecision;
+}
+
+.held-count[hidden] {
+    display: none;
+}
+
+@font-face {
+    font-family: Unifont;
+    src: url('unifont.otf');
+}
+
+.gui {
+    font-family: Unifont;
+    position: absolute;
+    letter-spacing: 1px;
+    font-size: 8px;
+    color: #404040;
+}
+
+.recipe-book-frame {
+    position: relative;
+    height: min(100%, 40vw);
+    aspect-ratio: 147 / 166;
+    flex: none;
+}
+
+.recipe-book {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 147px;
+    height: 166px;
+    zoom: var(--item-scale);
+    background: url('assets/minecraft/textures/gui/recipe_book.png') 0 0 / 147px 166px no-repeat;
+    image-rendering: pixelated;
+    font-family: Minecraft, Unifont;
+    font-size: 9px;
+    line-height: 9px;
+    color: #fff;
+    user-select: none;
+}
+
+.recipe-book-toggle {
+    position: absolute;
+    left: 5px;
+    top: 34px;
+    width: 20px;
+    height: 18px;
+    border: 0;
+    padding: 0;
+    background: url('assets/minecraft/textures/gui/recipe_book/button.png') 0 0 / 20px 18px no-repeat;
+    image-rendering: pixelated;
+    cursor: pointer;
+    z-index: 5;
+}
+
+.recipe-book-toggle:hover {
+    background-image: url('assets/minecraft/textures/gui/recipe_book/button_highlighted.png');
+}
+
+.recipe-book *,
+.recipe-book *::before,
+.recipe-book *::after {
+    box-sizing: border-box;
+}
+
+.recipe-tab {
+    position: absolute;
+    left: -30px;
+    width: 35px;
+    height: 27px;
+    border: 0;
+    padding: 0;
+    background: url('assets/minecraft/textures/gui/recipe_book/tab.png') 0 0 / 35px 27px no-repeat;
+    image-rendering: pixelated;
+    cursor: pointer;
+    z-index: 1;
+}
+
+.recipe-tab:hover {
+    filter: brightness(1.08);
+}
+
+.recipe-tab.selected {
+    left: -32px;
+    background-image: url('assets/minecraft/textures/gui/recipe_book/tab_selected.png');
+}
+
+.recipe-tab-icon {
+    position: absolute;
+    top: 5px;
+    width: 16px;
+    height: 16px;
+    pointer-events: none;
+}
+
+.recipe-tab-icon.single {
+    left: 9px;
+}
+
+.recipe-tab-icon.left {
+    left: 3px;
+}
+
+.recipe-tab-icon.right {
+    left: 14px;
+}
+
+.recipe-search {
+    position: absolute;
+    left: 25px;
+    top: 13px;
+    width: 81px;
+    height: 14px;
+    margin: 0;
+    padding: 1px 3px;
+    border: 1px solid transparent;
+    border-image: url('assets/minecraft/textures/gui/widget/text_field.png') 1 fill stretch;
+    background: transparent;
+    color: #fff;
+    outline: none;
+    font-family: Minecraft, Unifont;
+    font-size: 8px;
+    line-height: 12px;
+}
+
+.recipe-search:focus {
+    border-image-source: url('assets/minecraft/textures/gui/widget/text_field_highlighted.png');
+}
+
+.recipe-search::placeholder {
+    color: #8b8b8b;
+    font-family: Unifont;
+    font-size: 8px;
+    opacity: 1;
+    font-style: italic;
+}
+
+.recipe-filter {
+    position: absolute;
+    left: 110px;
+    top: 12px;
+    width: 26px;
+    height: 16px;
+    border: 0;
+    padding: 0;
+    background: url('assets/minecraft/textures/gui/recipe_book/filter_disabled.png') 0 0 / 26px 16px no-repeat;
+    image-rendering: pixelated;
+    cursor: pointer;
+}
+
+.recipe-filter.enabled {
+    background-image: url('assets/minecraft/textures/gui/recipe_book/filter_enabled.png');
+}
+
+.recipe-filter:hover {
+    background-image: url('assets/minecraft/textures/gui/recipe_book/filter_disabled_highlighted.png');
+}
+
+.recipe-filter.enabled:hover {
+    background-image: url('assets/minecraft/textures/gui/recipe_book/filter_enabled_highlighted.png');
+}
+
+.recipe-button {
+    position: absolute;
+    width: 25px;
+    height: 25px;
+    border: 0;
+    padding: 0;
+    background-color: transparent;
+    background-repeat: no-repeat;
+    background-size: 25px 25px;
+    image-rendering: pixelated;
+    cursor: pointer;
+    outline: none;
+}
+
+.recipe-button.craftable {
+    background-image: url('assets/minecraft/textures/gui/recipe_book/slot_craftable.png');
+}
+
+.recipe-button.uncraftable {
+    background-image: url('assets/minecraft/textures/gui/recipe_book/slot_uncraftable.png');
+}
+
+.recipe-button.many.craftable {
+    background-image: url('assets/minecraft/textures/gui/recipe_book/slot_many_craftable.png');
+}
+
+.recipe-button.many.uncraftable {
+    background-image: url('assets/minecraft/textures/gui/recipe_book/slot_many_uncraftable.png');
+}
+
+.recipe-button:hover {
+    filter: brightness(1.12);
+}
+
+.recipe-icon {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    pointer-events: none;
+}
+
+.recipe-icon.front {
+    left: 4px;
+    top: 4px;
+}
+
+.recipe-icon.back {
+    left: 3px;
+    top: 3px;
+    opacity: 0.9;
+}
+
+.recipe-page-button {
+    position: absolute;
+    top: 137px;
+    width: 12px;
+    height: 17px;
+    border: 0;
+    padding: 0;
+    background: transparent 0 0 / 12px 17px no-repeat;
+    image-rendering: pixelated;
+    cursor: pointer;
+}
+
+.recipe-page-button.previous {
+    left: 38px;
+    background-image: url('assets/minecraft/textures/gui/recipe_book/page_backward.png');
+}
+
+.recipe-page-button.next {
+    left: 93px;
+    background-image: url('assets/minecraft/textures/gui/recipe_book/page_forward.png');
+}
+
+.recipe-page-button.previous:hover {
+    background-image: url('assets/minecraft/textures/gui/recipe_book/page_backward_highlighted.png');
+}
+
+.recipe-page-button.next:hover {
+    background-image: url('assets/minecraft/textures/gui/recipe_book/page_forward_highlighted.png');
+}
+
+.recipe-page-button[hidden] {
+    display: none;
+}
+
+.recipe-page-number {
+    position: absolute;
+    left: 0;
+    top: 141px;
+    width: 147px;
+    text-align: center;
+    pointer-events: none;
+}
+
+.recipe-page-number[hidden] {
+    display: none;
+}
+
+.recipe-overlay {
+    position: absolute;
+    z-index: 4;
+    border: 4px solid transparent;
+    border-image: url('assets/minecraft/textures/gui/recipe_book/overlay_recipe.png') 4 fill stretch;
+}
+
+.recipe-overlay[hidden] {
+    display: none;
+}
+
+.recipe-overlay-button {
+    position: absolute;
+    width: 24px;
+    height: 24px;
+    border: 0;
+    padding: 0;
+    background: url('assets/minecraft/textures/gui/recipe_book/crafting_overlay.png') 0 0 / 24px 24px no-repeat;
+    image-rendering: pixelated;
+    cursor: pointer;
+}
+
+.recipe-overlay-button.disabled {
+    background-image: url('assets/minecraft/textures/gui/recipe_book/crafting_overlay_disabled.png');
+}
+
+.recipe-overlay-button:hover {
+    background-image: url('assets/minecraft/textures/gui/recipe_book/crafting_overlay_highlighted.png');
+}
+
+.recipe-overlay-button.disabled:hover {
+    background-image: url('assets/minecraft/textures/gui/recipe_book/crafting_overlay_disabled_highlighted.png');
+}
+
+.recipe-overlay-button .mini-icon {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    transform: scale(0.375);
+    transform-origin: 50% 50%;
+    pointer-events: none;
+}
+
+.recipe-tooltip {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 50;
+    padding: calc(1px * var(--item-scale)) calc(2px * var(--item-scale));
+    border: calc(1px * var(--item-scale)) solid #2d0a63;
+    background: #100010;
+    color: #fff;
+    font-family: Minecraft, Unifont;
+    font-size: calc(8px * var(--item-scale));
+    line-height: 1.3;
+    white-space: nowrap;
+    pointer-events: none;
+    --mc-shadow-color: #3f3f3f;
+    box-shadow: 
+        calc(1px * var(--item-scale)) 0 #100010,
+        0 calc(1px * var(--item-scale)) #100010,
+        calc(-1px * var(--item-scale)) 0 #100010,
+        0 calc(-1px * var(--item-scale)) #100010;
+    letter-spacing: 1px;
+    user-select: none;
+}
+
+.recipe-tooltip[hidden] {
+    display: none;
+}
+
+.recipe-tooltip .hint {
+    color: #a8a8a8;
+    --mc-shadow-color: #2a2a2a;
+}
+
+.recipe-tooltip .mc-shadow-ascii {
+    font-family: Minecraft, Unifont;
+    text-shadow:
+        calc(1px * var(--item-scale, 1))
+        calc(1px * var(--item-scale, 1))
+        0 var(--mc-shadow-color);
+}
+
+.recipe-tooltip .mc-shadow-unicode {
+    font-family: Unifont;
+    text-shadow:
+        calc(0.5px * var(--item-scale, 1))
+        calc(0.5px * var(--item-scale, 1))
+        0 var(--mc-shadow-color);
+    letter-spacing: calc(1px * var(--item-scale));
+}
+
+.recipe-tooltip .ponder-hint {
+    color: #a8a8a8;
+    margin-top: calc(2px * var(--item-scale));
+    --mc-shadow-color: #2a2a2a;
+}
+
+.recipe-tooltip.ponder-active .ponder-hint {
+    display: none;
+}
+
+.recipe-tooltip .ponder-progress {
+    display: flex;
+    gap: calc(1px * var(--item-scale));
+    width: calc(80px * var(--item-scale));
+    height: calc(8px * var(--item-scale));
+    margin-top: calc(3px * var(--item-scale));
+    margin-bottom: calc(1.5px * var(--item-scale));
+}
+
+.recipe-tooltip .ponder-progress[hidden] {
+    display: none;
+}
+
+.recipe-tooltip .ponder-progress span {
+    flex: 1 1 0;
+    min-width: 0;
+    background: #343434;
+}
+
+.recipe-tooltip .ponder-progress span.filled {
+    background: #e4f0ff;
+}
+
+.recipe-tooltip.touch-held-tooltip {
+    left: 50% !important;
+    top: auto !important;
+    bottom: calc(6px * var(--item-scale));
+    transform: translateX(-50%);
+    z-index: 60;
+    max-width: calc(100vw - 16px);
+    white-space: normal;
+    pointer-events: auto;
+    cursor: pointer;
+    touch-action: none;
+}
+
+.recipe-tooltip.touch-held-tooltip .ponder-progress {
+    width: min(calc(80px * var(--item-scale)), calc(100vw - 32px));
+}
+
+.ponder-clock-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0);
+    cursor: pointer;
+    transition: background-color 220ms ease;
+}
+
+.ponder-clock-modal.is-open {
+    background: rgba(0, 0, 0, 0.62);
+}
+
+.ponder-clock-modal[hidden] {
+    display: none;
+}
+
+.ponder-clock-panel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: calc(4px * var(--item-scale, 2));
+    padding: calc(10px * var(--item-scale, 2));
+    text-align: center;
+    user-select: none;
+}
+
+.ponder-clock-face {
+    width: min(52vw, 340px);
+    height: min(52vw, 340px);
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 100% 100%;
+    image-rendering: pixelated;
+    filter: drop-shadow(0 0 calc(10px * var(--item-scale, 2)) rgba(150, 200, 255, 0.35));
+    opacity: 0;
+    transform: translateY(calc(-12px * var(--item-scale, 2))) scale(0.96);
+    transition: opacity 280ms ease, transform 340ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.ponder-clock-modal.is-open .ponder-clock-face {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+}
+
+.ponder-clock-label,
+.ponder-clock-time,
+.ponder-clock-hint {
+    opacity: 0;
+    transform: translateY(calc(6px * var(--item-scale, 2)));
+    transition: opacity 250ms ease, transform 300ms ease;
+}
+
+.ponder-clock-modal.is-open .ponder-clock-label,
+.ponder-clock-modal.is-open .ponder-clock-time,
+.ponder-clock-modal.is-open .ponder-clock-hint {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.ponder-clock-modal.is-open .ponder-clock-label {
+    transition-delay: 100ms;
+}
+
+.ponder-clock-modal.is-open .ponder-clock-time {
+    transition-delay: 160ms;
+}
+
+.ponder-clock-modal.is-open .ponder-clock-hint {
+    transition-delay: 220ms;
+}
+
+.ponder-clock-label {
+    margin-top: calc(4px * var(--item-scale, 2));
+    color: #b8b8b8;
+    font-family: Minecraft, Unifont;
+    font-size: calc(8px * var(--item-scale, 2));
+}
+
+.ponder-clock-time {
+    color: #ffffff;
+    font-family: Minecraft, Unifont;
+    font-size: calc(12px * var(--item-scale, 2));
+    text-shadow: calc(1.5px * var(--item-scale, 2)) calc(1.5px * var(--item-scale, 2)) 0 #000;
+}
+
+.ponder-clock-hint {
+    margin-top: calc(4px * var(--item-scale, 2));
+    color: #9a9a9a;
+    font-family: Minecraft, Unifont;
+    font-size: calc(7px * var(--item-scale, 2));
+}
+
+.slot .ghost {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 16px;
+    height: 16px;
+    z-index: 3;
+    background: rgba(255, 0, 0, 0.19);
+    pointer-events: none;
+}
+
+.slot .ghost::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: rgba(255, 255, 255, 0.19);
+}
+
+.slot .ghost .ghost-icon {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 16px;
+    height: 16px;
+}
+
+.slot .ghost .ghost-icon .css3d {
+    opacity: 0.5;
+}
+
+.slot .ghost.result {
+    left: -4px;
+    top: -4px;
+    width: 24px;
+    height: 24px;
+}
+
+.slot .ghost.result .ghost-icon {
+    left: 4px;
+    top: 4px;
+}
