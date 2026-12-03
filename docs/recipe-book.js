@@ -242,6 +242,10 @@
         compass: {
             type: 'compass',
         },
+        campfire: {
+            type: 'url',
+            url: 'https://randommechanism.github.io/AdofaiStyleChinese',
+        }
     };
 
     let hoveredPonderId = null;
