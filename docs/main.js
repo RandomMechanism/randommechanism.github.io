@@ -627,7 +627,7 @@ const CLOCK_FRAME_COUNT = 64;
 
 function clockFrameForTime(date = new Date()) {
     const seconds = date.getHours() * 3600 + date.getMinutes() * 60 + date.getSeconds();
-    const sinceSix = ((seconds - 6 * 3600) % 86400 + 86400) % 86400;
+    const sinceSix = ((seconds - 12 * 3600) % 86400 + 86400) % 86400;
     return Math.min(
         CLOCK_FRAME_COUNT - 1,
         Math.floor(sinceSix / 86400 * CLOCK_FRAME_COUNT),
@@ -674,7 +674,7 @@ const compassState = {
 
 function compassFrameForHeading(heading) {
     const step = 360 / COMPASS_FRAME_COUNT;
-    const frame = Math.round(heading / step) % COMPASS_FRAME_COUNT;
+    const frame = (Math.round(heading / step) + COMPASS_FRAME_COUNT / 2) % COMPASS_FRAME_COUNT;
     return ((COMPASS_FRAME_COUNT - frame) % COMPASS_FRAME_COUNT + COMPASS_FRAME_COUNT)
         % COMPASS_FRAME_COUNT;
 }
