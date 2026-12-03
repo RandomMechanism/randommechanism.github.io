@@ -1,6 +1,7 @@
 {
-  "parent": "minecraft:item/template_shulker_box",
+  "parent": "minecraft:item/template_shulker_box_3d",
   "textures": {
+    "all": "minecraft:entity/shulker/shulker_red",
     "particle": "minecraft:block/red_shulker_box"
   }
 }

@@ -201,7 +201,9 @@ async function buildGraphic(itemId) {
         model = await resolveModel(`${itemNamespace}:item/${itemPath}`);
     }
     if (!model) {
-        if (itemId.endsWith('_button')) {
+        if (itemId === 'piston' || itemId === 'sticky_piston') {
+            model = await resolveModel(`${itemNamespace}:block/${itemPath}_inventory`);
+        } else if (itemId.endsWith('_button')) {
             model = await resolveModel(`${itemNamespace}:block/${itemPath}_inventory`);
         } else if (itemId.endsWith('_trapdoor')) {
             model = (await resolveModel(`${itemNamespace}:block/${itemPath}_bottom`))
