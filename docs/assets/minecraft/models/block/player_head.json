@@ -1,0 +1,28 @@
+{
+	"format_version": "26.3",
+	"texture_size": [64, 64],
+	"textures": {
+		"particle": "entity/player/wide/steve",
+		"all": "entity/player/wide/steve"
+	},
+	"elements": [
+		{
+			"from": [4, 4, 4],
+			"to": [12, 12, 12],
+			"rotation": {"angle": 0, "axis": "y", "origin": [2, 2, 2]},
+			"faces": {
+				"north": {"uv": [2, 2, 4, 4], "texture": "#all"},
+				"east": {"uv": [0, 2, 2, 4], "texture": "#all"},
+				"south": {"uv": [6, 2, 8, 4], "texture": "#all"},
+				"west": {"uv": [4, 2, 6, 4], "texture": "#all"},
+				"up": {"uv": [2, 0, 4, 2], "texture": "#all"},
+				"down": {"uv": [4, 0, 6, 2], "texture": "#all"}
+			}
+		}
+	],
+	"display": {
+		"gui": {
+			"rotation": [30, -135, 0]
+		}
+	}
+}

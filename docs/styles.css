@@ -714,3 +714,250 @@ body.mode-css3d .held {
     left: 4px;
     top: 4px;
 }
+
+.creative-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0);
+    font-family: Minecraft, Unifont;
+    user-select: none;
+    transition: background-color 220ms ease;
+}
+
+.creative-overlay[hidden] {
+    display: none;
+}
+
+.creative-overlay.is-open {
+    background: rgba(0, 0, 0, 0.55);
+}
+
+.creative-overlay.is-closing {
+    pointer-events: none;
+}
+
+.creative-stage {
+    position: relative;
+    width: 195px;
+    height: 192px;
+    image-rendering: pixelated;
+    opacity: 0;
+    transform: translateY(calc(12px * var(--item-scale, 2))) scale(0.96);
+    transform-origin: 50% 50%;
+    transition: opacity 220ms ease, transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    will-change: opacity, transform;
+}
+
+.creative-overlay.is-open .creative-stage {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .creative-overlay,
+    .creative-stage {
+        transition: none;
+    }
+}
+
+.creative-panel {
+    position: absolute;
+    left: 0;
+    top: 28px;
+    width: 195px;
+    height: 136px;
+    background-repeat: no-repeat;
+    background-size: 256px 256px;
+    image-rendering: pixelated;
+    z-index: 1;
+}
+
+.creative-title {
+    position: absolute;
+    left: 8px;
+    top: 6px;
+    font-family: Unifont;
+    font-size: 8px;
+    line-height: 8px;
+    letter-spacing: 1px;
+    color: #404040;
+    pointer-events: none;
+    z-index: 2;
+}
+
+.creative-search {
+    position: absolute;
+    left: 82px;
+    top: 6px;
+    width: 80px;
+    height: 9px;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: #ffffff;
+    font-family: Minecraft, Unifont;
+    font-size: 8px;
+    line-height: 9px;
+    z-index: 4;
+}
+
+.creative-search[hidden] {
+    display: none;
+}
+
+.creative-search::placeholder {
+    color: #b0b0b0;
+}
+
+.creative-tab {
+    position: absolute;
+    width: 26px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    background-repeat: no-repeat;
+    background-size: 26px 32px;
+    background-color: transparent;
+    image-rendering: pixelated;
+    cursor: pointer;
+}
+
+.creative-tab.selected {
+    z-index: 3;
+}
+
+.creative-tab-icon {
+    position: absolute;
+    left: 5px;
+    top: 9px;
+    width: 16px;
+    height: 16px;
+    pointer-events: none;
+}
+
+.creative-tab.bottom .creative-tab-icon {
+    top: 7px;
+}
+
+.creative-grid,
+.creative-main,
+.creative-hotbar {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 4;
+}
+
+.creative-grid[hidden],
+.creative-main[hidden],
+.creative-hotbar[hidden] {
+    display: none;
+}
+
+.creative-grid .slot,
+.creative-main .slot,
+.creative-hotbar .slot {
+    pointer-events: auto;
+}
+
+.creative-slot {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+}
+
+.creative-lock {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    background: rgba(0, 0, 0, 0.55);
+    pointer-events: none;
+}
+
+.creative-lock[hidden] {
+    display: none;
+}
+
+.creative-scroller {
+    position: absolute;
+    left: 175px;
+    top: 18px;
+    width: 12px;
+    height: 15px;
+    background-repeat: no-repeat;
+    background-size: 12px 15px;
+    image-rendering: pixelated;
+    cursor: pointer;
+    z-index: 6;
+}
+
+.creative-scroller[hidden] {
+    display: none;
+}
+
+.creative-destroy {
+    position: absolute;
+    left: 173px;
+    top: 112px;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    z-index: 6;
+}
+
+.creative-destroy[hidden] {
+    display: none;
+}
+
+.creative-destroy:hover {
+    background: rgba(255, 255, 255, 0.18);
+}
+
+.creative-note {
+    position: absolute;
+    left: 9px;
+    top: 60px;
+    width: 177px;
+    text-align: center;
+    color: #505050;
+    font-family: Unifont;
+    font-size: 8px;
+    line-height: 12px;
+    pointer-events: none;
+    z-index: 5;
+}
+
+.creative-tooltip {
+    z-index: 1200 !important;
+}
+
+body.creative-open .held-css,
+body.creative-open .held,
+body.creative-open .held-count {
+    z-index: 950 !important;
+}
+
+.creative-empty {
+    position: absolute;
+    left: 9px;
+    top: 18px;
+    width: 171px;
+    height: 90px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #606060;
+    font-family: Unifont;
+    font-size: 8px;
+    text-align: center;
+    pointer-events: none;
+    z-index: 5;
+}

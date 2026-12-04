@@ -56,6 +56,22 @@ const ITEM_TINTS = {
     vine: 0x48b518,
 };
 
+const SPECIAL_ITEM_MODEL_FALLBACKS = {
+    bee_nest: ['block/bee_nest_empty'],
+    infested_stone: ['block/stone'],
+    infested_cobblestone: ['block/cobblestone'],
+    infested_mossy_stone_bricks: ['block/mossy_stone_bricks'],
+    infested_cracked_stone_bricks: ['block/cracked_stone_bricks'],
+    infested_chiseled_stone_bricks: ['block/chiseled_stone_bricks'],
+    infested_stone_bricks: ['block/stone_bricks'],
+    infested_deepslate: ['block/deepslate'],
+    shelf_mushroom: ['block/shelf_mushroom_stage0'],
+    straw_bed: ['block/straw_bed_head'],
+    suspicious_gravel: ['block/suspicious_gravel_0'],
+    suspicious_sand: ['block/suspicious_sand_0'],
+    test_block: ['block/test_block_start'],
+};
+
 const FACE_NORMALS = {
     down: [0, -1, 0],
     up: [0, 1, 0],
@@ -201,14 +217,32 @@ async function buildGraphic(itemId) {
         model = await resolveModel(`${itemNamespace}:item/${itemPath}`);
     }
     if (!model) {
-        if (itemId === 'piston' || itemId === 'sticky_piston') {
+        if (itemPath.startsWith('waxed_')) {
+            const basePath = itemPath.slice('waxed_'.length);
+            if (itemIndex && itemIndex.has(basePath)) {
+                model = await resolveModel(`${itemNamespace}:item/${basePath}`);
+            }
+            if (!model) model = await resolveModel(`${itemNamespace}:block/${basePath}`);
+        }
+        if (!model && (itemId === 'piston' || itemId === 'sticky_piston')) {
             model = await resolveModel(`${itemNamespace}:block/${itemPath}_inventory`);
-        } else if (itemId.endsWith('_button')) {
+        } else if (!model && itemId.endsWith('_button')) {
             model = await resolveModel(`${itemNamespace}:block/${itemPath}_inventory`);
-        } else if (itemId.endsWith('_trapdoor')) {
+        } else if (!model && itemId.endsWith('_wall')) {
+            model = await resolveModel(`${itemNamespace}:block/${itemPath}_inventory`);
+        } else if (!model && itemId.endsWith('_fence')) {
+            model = await resolveModel(`${itemNamespace}:block/${itemPath}_inventory`);
+        } else if (!model && itemId.endsWith('_trapdoor')) {
             model = (await resolveModel(`${itemNamespace}:block/${itemPath}_bottom`))
                 || (await resolveModel(`${itemNamespace}:block/${itemPath}_top`))
                 || (await resolveModel(`${itemNamespace}:block/${itemPath}_open`));
+        }
+        if (!model) {
+            const fallbacks = SPECIAL_ITEM_MODEL_FALLBACKS[itemPath] || [];
+            for (const fallback of fallbacks) {
+                model = await resolveModel(`${itemNamespace}:${fallback}`);
+                if (model) break;
+            }
         }
     }
     if (!model) model = await resolveModel(`${itemNamespace}:block/${itemPath}`);
@@ -379,7 +413,7 @@ async function buildModelGraphic(itemId, model) {
     faces.forEach((entry, index) => {
         const texture = textures[index];
         if (!texture) {
-            errors.push({ itemId, message: 'missing texture ' + entry.texturePath });
+            console.warn('Missing texture for item', itemId, entry.texturePath);
             return;
         }
 
@@ -497,6 +531,9 @@ function resolveTextureVar(textures, value, depth = 0) {
     if (typeof value !== 'string') return null;
     if (value.startsWith('#')) {
         return resolveTextureVar(textures, textures[value.slice(1)], depth + 1);
+    }
+    if (Object.prototype.hasOwnProperty.call(textures, value)) {
+        return resolveTextureVar(textures, textures[value], depth + 1);
     }
     return value;
 }
@@ -2223,6 +2260,33 @@ function createInventory(options) {
         },
         get heldItem() {
             return heldItem;
+        },
+        clickSlot(slotId, right = false) {
+            const changed = applyClick(slotId, Boolean(right));
+            if (changed) {
+                paintSlot(slotId);
+                paintHeld();
+            }
+            return changed;
+        },
+        setHeldItem(value) {
+            const stack = normalizeStack(value);
+            heldItem = stack;
+            paintHeld();
+            return stack;
+        },
+        destroyHeldItem() {
+            if (!heldItem) return false;
+            heldItem = null;
+            paintHeld();
+            return true;
+        },
+        moveHeldTo(x, y) {
+            if (!heldItem) return;
+            heldCss.style.left = x + 'px';
+            heldCss.style.top = y + 'px';
+            heldCount.style.left = x + 'px';
+            heldCount.style.top = y + 'px';
         },
         setRenderMode
     };

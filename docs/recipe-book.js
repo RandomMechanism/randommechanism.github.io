@@ -245,6 +245,9 @@
         campfire: {
             type: 'url',
             url: 'https://randommechanism.github.io/AdofaiStyleChinese',
+        },
+        chest: {
+            type: 'creative',
         }
     };
 
@@ -566,6 +569,11 @@
             } else if (action.type === 'compass') {
                 hideTooltip();
                 openCompassModal();
+            } else if (action.type === 'creative') {
+                hideTooltip();
+                if (typeof window.openCreativeInventory === 'function') {
+                    window.openCreativeInventory();
+                }
             }
             ponder.progress = 0;
             ponder.holdElapsed = 0;
