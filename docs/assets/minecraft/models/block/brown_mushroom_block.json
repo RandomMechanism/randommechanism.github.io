@@ -1,6 +1,6 @@
 {
-  "parent": "minecraft:block/template_single_face",
+  "parent": "minecraft:block/cube_all",
   "textures": {
-    "texture": "minecraft:block/brown_mushroom_block"
+    "all": "minecraft:block/brown_mushroom_block"
   }
 }
