@@ -127,15 +127,28 @@ const SUPERSAMPLE = 4;
 const TICK_MS = 50;
 const TOUCH_LONG_PRESS_MS = 500;
 
-const STACK_LIMITS = {
-    snowball: 16,
-};
+const STACK_LIMITS = Object.assign(
+    { snowball: 16 },
+    (typeof window !== 'undefined' && window.ITEM_STACK_LIMITS) || {},
+);
 
 const itemTint = (itemId) => ITEM_TINTS[itemId] || ITEM_TINTS[pathOf(itemId)] || null;
 
 const STACK_LIMIT_RULES = [
-    [/_(sword|pickaxe|helmet|chestplate|leggings|boots)$/, 1],
-    [/^bow$/, 1],
+    [/_(sword|pickaxe|axe|shovel|hoe|spear|horse_armor|nautilus_armor|helmet|chestplate|leggings|boots)$/, 1],
+    [/^(bow|crossbow|trident|shield|elytra|fishing_rod|flint_and_steel|shears|brush|mace|wolf_armor)$/, 1],
+    [/^music_disc_/, 1],
+    [/^(potion|splash_potion|lingering_potion)$/, 1],
+    [/_(boat|chest_boat|raft|chest_raft|minecart)$/, 1],
+    [/(^|_)shulker_box$/, 1],
+    [/(^|_)bundle$/, 1],
+    [/(^|_)harness$/, 1],
+    [/(^|_)bed$/, 1],
+    [/(^|_)banner$/, 16],
+    [/(^|_)sign$/, 16],
+    [/(^|_)cushion$/, 16],
+    [/^bucket$/, 16],
+    [/^(egg|blue_egg|brown_egg|snowball|ender_pearl|honey_bottle|armor_stand|written_book)$/, 16],
 ];
 
 const DEFAULT_STACK_LIMIT = 64;
@@ -390,7 +403,7 @@ async function buildModelGraphic(itemId, model) {
     const translation = gui.translation || [0, 0, 0];
     const tint = itemTint(itemId);
     const fixedShade = typeof model.shade === 'number' ? model.shade : null;
-    const faceShade = itemId.endsWith('_stairs') ? STAIR_FACE_SHADE : FACE_SHADE;
+    const faceShade = (itemId.endsWith('_stairs') || itemId.endsWith('_fence') || itemId.endsWith('_wall')) ? STAIR_FACE_SHADE : FACE_SHADE;
 
     // 先收集所有面，统一把纹理加载好（保持方向顺序：down/up/north/south/west/east）
     const faces = [];
