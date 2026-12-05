@@ -1,13 +1,20 @@
 (function () {
     const app = window.inventoryApp;
     const root = document.getElementById('recipeBook');
-    if (!app || !root || typeof build !== 'function') {
-        console.warn('Recipe book: inventory app or renderer is missing');
+    if (!app || !root || typeof build !== 'function' || typeof createRecipeBookView !== 'function') {
+        console.warn('Recipe book: inventory app, renderer or view core is missing');
         return;
     }
 
     const CATEGORY_ORDER = ['equipment', 'building', 'misc', 'redstone'];
     const DEFAULT_NAMESPACE = 'minecraft';
+    const TABS = [
+        { label: '搜索', icons: ['compass'], categories: null },
+        { label: '装备', icons: ['iron_axe', 'golden_sword'], categories: ['equipment'] },
+        { label: '建筑方块', icons: ['bricks'], categories: ['building'] },
+        { label: '杂项', icons: ['lava_bucket', 'apple'], categories: ['misc'] },
+        { label: '红石', icons: ['redstone'], categories: ['redstone'] },
+    ];
 
     function normalizeItemId(id) {
         if (typeof id !== 'string') return id;
@@ -16,83 +23,23 @@
     }
 
     function splitItemId(id) {
-        const text = typeof id === 'string' ? id : '';
-        const colon = text.indexOf(':');
-        if (colon >= 0) {
-            return { namespace: text.slice(0, colon), path: text.slice(colon + 1) };
-        }
-        return { namespace: DEFAULT_NAMESPACE, path: text };
+        const value = typeof id === 'string' ? id : '';
+        const colon = value.indexOf(':');
+        if (colon >= 0) return { namespace: value.slice(0, colon), path: value.slice(colon + 1) };
+        return { namespace: DEFAULT_NAMESPACE, path: value };
     }
-    const TABS = [
-        { label: '搜索', icons: ['compass'], category: null },
-        { label: '装备', icons: ['iron_axe', 'golden_sword'], category: 'equipment' },
-        { label: '建筑方块', icons: ['bricks'], category: 'building' },
-        { label: '杂项', icons: ['lava_bucket', 'apple'], category: 'misc' },
-        { label: '红石', icons: ['redstone'], category: 'redstone' },
-    ];
-    const PAGE_SIZE = 20;
-    const SLOT_MS = 1500;
 
-    let recipes = [];
-    let tags = new Map();
     let names = {};
-    let allCollections = [];
-    let collectionsByTab = [];
-    let selectedTab = 0;
-    let page = 0;
-    let query = '';
-    let filterCraftable = true;
-    let visibleCollections = [];
-    let totalPages = 1;
-    let lastInventoryKey = '';
-    let lastSlotIndex = -1;
-
-    const tabs = [];
-    const gridButtons = [];
-    const iconTemplates = new Map();
-
-    const search = document.createElement('input');
-    search.className = 'recipe-search';
-    search.type = 'search';
-    search.placeholder = '搜索...';
-    search.maxLength = 50;
-    search.autocomplete = 'off';
-    search.spellcheck = false;
-    search.setAttribute('aria-label', '搜索配方');
-
-    const magnifier = document.createElement('div');
-    magnifier.className = 'recipe-search-icon-hit';
-    magnifier.style.cssText = 'position:absolute;left:8px;top:13px;width:17px;height:14px;cursor:text;z-index:2;';
-
-    const filterButton = document.createElement('button');
-    filterButton.type = 'button';
-    filterButton.className = 'recipe-filter';
-    filterButton.setAttribute('aria-label', '显示全部');
-    filterButton.setAttribute('aria-pressed', 'false');
-
-    const pageNumber = document.createElement('div');
-    pageNumber.className = 'recipe-page-number';
-    pageNumber.hidden = true;
-
-    const previousButton = document.createElement('button');
-    previousButton.type = 'button';
-    previousButton.className = 'recipe-page-button previous';
-    previousButton.hidden = true;
-    previousButton.setAttribute('aria-label', '上一页');
-
-    const nextButton = document.createElement('button');
-    nextButton.type = 'button';
-    nextButton.className = 'recipe-page-button next';
-    nextButton.hidden = true;
-    nextButton.setAttribute('aria-label', '下一页');
+    let tags = new Map();
+    let view = null;
+    let bookOpen = true;
 
     const tooltip = document.createElement('div');
     tooltip.className = 'recipe-tooltip';
     tooltip.hidden = true;
+    document.body.append(tooltip);
 
     const bookFrame = document.querySelector('.recipe-book-frame');
-    let bookOpen = true;
-
     const toggleButton = document.createElement('button');
     toggleButton.type = 'button';
     toggleButton.className = 'recipe-book-toggle';
@@ -110,11 +57,8 @@
     toggleButton.addEventListener('mousemove', positionTooltip);
     toggleButton.addEventListener('mouseleave', hideTooltip);
     const guiElement = document.getElementById('craftingGui');
-    if (guiElement) {
-        guiElement.append(toggleButton);
-    } else {
-        document.body.append(toggleButton);
-    }
+    if (guiElement) guiElement.append(toggleButton);
+    else document.body.append(toggleButton);
 
     function setBookOpen(open) {
         bookOpen = open;
@@ -124,108 +68,11 @@
             closeRecipeOverlay();
             clearGhost();
             hideTooltip();
-            search.blur();
-        } else {
-            renderRecipePage();
+            if (view) view.blurSearch();
+        } else if (view) {
+            view.render();
         }
     }
-
-    const overlay = document.createElement('div');
-    overlay.className = 'recipe-overlay';
-    overlay.hidden = true;
-    overlay.addEventListener('contextmenu', (event) => event.preventDefault());
-
-    for (let i = 0; i < PAGE_SIZE; i++) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'recipe-button';
-        button.hidden = true;
-        button.style.left = (11 + 25 * (i % 5)) + 'px';
-        button.style.top = (31 + 25 * Math.floor(i / 5)) + 'px';
-        button.addEventListener('click', (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            if (Date.now() - (button._touchHandledAt || 0) < 800) return;
-            playClickSound();
-            activateRecipe(button, event.shiftKey);
-        });
-        button.addEventListener('pointerdown', (event) => {
-            if (event.button !== 2) return;
-            event.preventDefault();
-            event.stopPropagation();
-            if (button._collection) openRecipeOverlay(button, button._collection);
-        });
-        button.addEventListener('pointerdown', (event) => {
-            if (event.pointerType !== 'touch') {
-                if (event.pointerType === 'mouse') button._touchHandledAt = 0;
-                return;
-            }
-            event.preventDefault();
-            event.stopPropagation();
-            clearTimeout(button._touchTimer);
-            button._touchLong = false;
-            button._touchTimer = setTimeout(() => {
-                button._touchLong = true;
-                button._touchHandledAt = Date.now();
-                if (button._collection) openRecipeOverlay(button, button._collection);
-            }, TOUCH_LONG_PRESS_MS);
-        });
-        button.addEventListener('pointerup', (event) => {
-            if (event.pointerType !== 'touch') return;
-            clearTimeout(button._touchTimer);
-            button._touchTimer = 0;
-            if (button._touchLong) {
-                button._touchLong = false;
-                return;
-            }
-            button._touchHandledAt = Date.now();
-            playClickSound();
-            activateRecipe(button, false);
-        });
-        button.addEventListener('pointercancel', () => {
-            clearTimeout(button._touchTimer);
-            button._touchTimer = 0;
-            button._touchLong = false;
-        });
-        button.addEventListener('mouseenter', (event) => showRecipeTooltip(button, event));
-        button.addEventListener('mousemove', positionTooltip);
-        button.addEventListener('mouseleave', hideTooltip);
-        gridButtons.push(button);
-        root.append(button);
-    }
-
-    for (let i = 0; i < TABS.length; i++) {
-        const definition = TABS[i];
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'recipe-tab';
-        button.style.top = (3 + 27 * i) + 'px';
-        button.setAttribute('aria-label', definition.label);
-        button.addEventListener('click', (event) => {
-            event.preventDefault();
-            playClickSound();
-            selectTab(i);
-        });
-        button.addEventListener('mouseenter', (event) => {
-            showSimpleTooltip(definition.label, event);
-        });
-        button.addEventListener('mousemove', positionTooltip);
-        button.addEventListener('mouseleave', hideTooltip);
-
-        definition.icons.forEach((itemId, index) => {
-            const icon = document.createElement('div');
-            icon.className = 'recipe-tab-icon ' + (
-                definition.icons.length > 1 ? (index === 0 ? 'left' : 'right') : 'single'
-            );
-            appendIcon(icon, itemId);
-            button.append(icon);
-        });
-        tabs.push(button);
-        root.append(button);
-    }
-
-    root.append(search, magnifier, filterButton, pageNumber, previousButton, nextButton, overlay);
-    document.body.append(tooltip);
 
     const PONDER_HOLD_MS = 1000;
     const PONDER_DECAY_MS = 2000;
@@ -248,6 +95,9 @@
         },
         chest: {
             type: 'creative',
+        },
+        furnace: {
+            type: 'furnace',
         }
     };
 
@@ -574,6 +424,11 @@
                 if (typeof window.openCreativeInventory === 'function') {
                     window.openCreativeInventory();
                 }
+            } else if (action.type === 'furnace') {
+                hideTooltip();
+                if (typeof window.openFurnaceScreen === 'function') {
+                    window.openFurnaceScreen();
+                }
             }
             ponder.progress = 0;
             ponder.holdElapsed = 0;
@@ -762,72 +617,6 @@
         });
     }
 
-    document.addEventListener('pointerdown', (event) => {
-        if (overlay.hidden) return;
-        if (overlay.contains(event.target)) return;
-        if (event.target.closest && event.target.closest('.recipe-button')) return;
-        closeRecipeOverlay();
-    });
-    document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape') closeRecipeOverlay();
-    });
-
-    search.addEventListener('input', () => {
-        closeRecipeOverlay();
-        query = search.value.trim().toLowerCase();
-        page = 0;
-        renderRecipePage();
-    });
-    search.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape') {
-            search.blur();
-            event.stopPropagation();
-        }
-    });
-    magnifier.addEventListener('click', () => search.focus());
-
-    filterButton.addEventListener('click', (event) => {
-        event.preventDefault();
-        closeRecipeOverlay();
-        filterCraftable = !filterCraftable;
-        updateFilterButton();
-        page = 0;
-        renderRecipePage();
-        playClickSound();
-    });
-    filterButton.addEventListener('mouseenter', (event) => {
-        showSimpleTooltip(filterCraftable ? '只显示可合成' : '显示全部配方', event);
-    });
-    filterButton.addEventListener('mousemove', positionTooltip);
-    filterButton.addEventListener('mouseleave', hideTooltip);
-
-    previousButton.addEventListener('click', () => {
-        if (page > 0) {
-            closeRecipeOverlay();
-            page -= 1;
-            renderRecipePage();
-        }
-        playClickSound();
-    });
-    previousButton.addEventListener('mouseenter', (event) => showSimpleTooltip('上一页', event));
-    previousButton.addEventListener('mousemove', positionTooltip);
-    previousButton.addEventListener('mouseleave', hideTooltip);
-    nextButton.addEventListener('click', () => {
-        if (page + 1 < totalPages) {
-            closeRecipeOverlay();
-            page += 1;
-            renderRecipePage();
-        }
-        playClickSound();
-    });
-    nextButton.addEventListener('mouseenter', (event) => showSimpleTooltip('下一页', event));
-    nextButton.addEventListener('mousemove', positionTooltip);
-    nextButton.addEventListener('mouseleave', hideTooltip);
-
-    const craftingGui = document.getElementById('craftingGui');
-    if (craftingGui) {
-        craftingGui.addEventListener('pointerdown', () => clearGhost());
-    }
 
     function recipeName(itemId) {
         if (names[itemId]) return names[itemId];
@@ -835,364 +624,102 @@
         return names[`${namespace}:${path}`] || names[path] || String(path).replace(/_/g, ' ');
     }
 
-    function ingredientCandidates(spec) {
-        if (!Array.isArray(spec)) return [];
-        const out = new Set();
-        for (const alt of spec) {
-            if (typeof alt !== 'string') continue;
-            if (alt.startsWith('#')) {
-                const set = tags.get(alt.slice(1));
-                if (set) for (const id of set) out.add(normalizeItemId(id));
-            } else {
-                out.add(normalizeItemId(alt));
-            }
-        }
-        return Array.from(out);
-    }
-
-    function recipeSpecs(recipe) {
-        const specs = [];
-        if (recipe.type === 'shaped' && Array.isArray(recipe.pattern) && recipe.key) {
-            for (const row of recipe.pattern) {
-                for (const ch of row) {
-                    if (ch === ' ') continue;
-                    const spec = recipe.key[ch];
-                    if (Array.isArray(spec)) specs.push(spec);
-                }
-            }
-        } else if (Array.isArray(recipe.ingredients)) {
-            specs.push(...recipe.ingredients);
-        }
-        return specs;
-    }
-
-    function buildSearchText(recipe) {
-        const parts = [recipe.result.id, recipeName(recipe.result.id), recipe.category || ''];
-        for (const spec of recipe._specs) {
-            for (const alt of spec) {
-                if (typeof alt !== 'string') continue;
-                if (alt.startsWith('#')) {
-                    const tag = alt.slice(1);
-                    parts.push(tag);
-                    const set = tags.get(tag);
-                    if (set) {
-                        for (const id of set) parts.push(id, recipeName(id));
-                    }
-                } else {
-                    parts.push(alt, recipeName(alt));
-                }
-            }
-        }
-        return parts.join(' ').toLowerCase();
-    }
-
-    function buildCollections() {
-        const byCategory = new Map(CATEGORY_ORDER.map((category) => [category, []]));
-        const byGroup = new Map();
-        for (const recipe of recipes) {
-            const category = CATEGORY_ORDER.includes(recipe.category) ? recipe.category : 'misc';
-            const group = typeof recipe.group === 'string' && recipe.group ? recipe.group : null;
-            let collection = null;
-            if (group) {
-                const key = category + '\u0000' + group;
-                collection = byGroup.get(key) || null;
-                if (!collection) {
-                    collection = { category, group, entries: [] };
-                    byGroup.set(key, collection);
-                    byCategory.get(category).push(collection);
-                }
-            } else {
-                collection = { category, group: null, entries: [] };
-                byCategory.get(category).push(collection);
-            }
-            collection.entries.push(recipe);
-        }
-        const byCat = new Map(CATEGORY_ORDER.map((category) => [category, byCategory.get(category)]));
-        allCollections = CATEGORY_ORDER.flatMap((category) => byCat.get(category));
-        collectionsByTab = [
-            allCollections,
-            ...CATEGORY_ORDER.map((category) => byCat.get(category)),
-        ];
-        for (const collection of allCollections) {
-            collection.searchText = collection.entries.map((recipe) => recipe._search).join(' ');
-            collection.hasCraftable = false;
-        }
-    }
-
-    function normalizeIngredientSpec(spec) {
-        if (Array.isArray(spec)) return spec.map((entry) => normalizeItemId(entry));
-        if (spec && typeof spec === 'object') {
-            if (typeof spec.item === 'string') return [normalizeItemId(spec.item)];
-            if (Array.isArray(spec.items)) return spec.items.map((entry) => normalizeItemId(entry));
-            if (typeof spec.tag === 'string') return ['#' + spec.tag];
-        }
-        return [];
-    }
-
-    function normalizeRecipe(recipe) {
-        if (!recipe || typeof recipe !== 'object') return recipe;
-        const copy = { ...recipe };
-        if (copy.result && typeof copy.result === 'object') {
-            copy.result = { ...copy.result, id: normalizeItemId(copy.result.id) };
-        }
-        if (copy.key && typeof copy.key === 'object') {
-            copy.key = Object.fromEntries(Object.entries(copy.key).map(([symbol, spec]) => (
-                [symbol, normalizeIngredientSpec(spec)]
-            )));
-        }
-        if (Array.isArray(copy.ingredients)) {
-            copy.ingredients = copy.ingredients.map(normalizeIngredientSpec);
-        }
-        return copy;
-    }
-
-    async function loadNamespaceNames(recipeList) {
-        const namespaceSet = new Set();
-        const addId = (id) => {
-            if (typeof id !== 'string' || id.startsWith('#')) return;
-            const { namespace } = splitItemId(id);
-            if (namespace !== DEFAULT_NAMESPACE) namespaceSet.add(namespace);
+    function appendShadowedText(parent, text) {
+        const value = String(text ?? '');
+        let run = '';
+        let ascii = null;
+        const flush = () => {
+            if (!run) return;
+            const span = document.createElement('span');
+            span.className = ascii ? 'mc-shadow-ascii' : 'mc-shadow-unicode';
+            span.textContent = run;
+            parent.append(span);
+            run = '';
         };
-        for (const recipe of recipeList) {
-            if (recipe.result) addId(recipe.result.id);
-            for (const spec of recipe._specs || []) {
-                for (const alt of spec) addId(alt);
-            }
+        for (const char of value) {
+            const isAscii = char.codePointAt(0) < 128;
+            if (ascii !== null && isAscii !== ascii) flush();
+            ascii = isAscii;
+            run += char;
         }
-        for (const stack of app.inventory.values()) addId(stack.id);
-        for (const values of tags.values()) {
-            for (const id of values) addId(id);
-        }
-
-        await Promise.all(Array.from(namespaceSet, async (namespace) => {
-            for (const locale of ['zh_cn', 'en_us']) {
-                const response = await fetch(`assets/${namespace}/lang/${locale}.json`).catch(() => null);
-                if (!response || !response.ok) continue;
-                const lang = await response.json().catch(() => null);
-                if (!lang || typeof lang !== 'object') continue;
-                for (const prefix of [`item.${namespace}.`, `block.${namespace}.`]) {
-                    for (const [key, value] of Object.entries(lang)) {
-                        if (!key.startsWith(prefix) || typeof value !== 'string') continue;
-                        names[`${namespace}:${key.slice(prefix.length)}`] = value;
-                    }
-                }
-                break;
-            }
-        }));
+        flush();
     }
 
-    function load() {
-        Promise.all([
-            fetch('data/recipe-index.json').then((response) => {
-                if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                return response.json();
-            }),
-            fetch('data/item-names.json').then((response) => (response.ok ? response.json() : {})).catch(() => ({})),
-        ]).then(async ([raw, nameData]) => {
-            names = {};
-            for (const [key, value] of Object.entries(nameData && typeof nameData === 'object' ? nameData : {})) {
-                names[normalizeItemId(key)] = value;
-            }
-            tags = new Map();
-            for (const [name, values] of Object.entries((raw && raw.tags) || {})) {
-                if (Array.isArray(values)) tags.set(name, new Set(values.map((id) => normalizeItemId(id))));
-            }
-            recipes = (raw && Array.isArray(raw.recipes) ? raw.recipes : []).map((recipe) => {
-                const copy = normalizeRecipe(recipe);
-                copy._specs = recipeSpecs(copy);
-                copy._candidateLists = copy._specs.map(ingredientCandidates);
-                copy._craftable = false;
-                return copy;
-            });
-            await loadNamespaceNames(recipes);
-            for (const recipe of recipes) {
-                recipe._search = buildSearchText(recipe);
-            }
-            if (app.recipeReady) {
-                try {
-                    await app.recipeReady;
-                } catch (error) {
-                    console.warn('Recipe book: recipe index is not ready', error);
-                }
-            }
-            buildCollections();
-            refreshCraftability(true);
-            updateFilterButton();
-            renderRecipePage();
-            startPolling();
-        }).catch((error) => {
-            console.error('Failed to load recipe book data', error);
-        });
-    }
-
-    function inventoryKey() {
-        const parts = [];
-        for (const [slotId, stack] of app.inventory) {
-            parts.push(slotId + '=' + stack.id + '*' + stack.count);
+    function placeTooltip(event) {
+        if (!event) return;
+        const pad = 8;
+        tooltip.style.left = (event.clientX + 12) + 'px';
+        tooltip.style.top = (event.clientY + 12) + 'px';
+        const rect = tooltip.getBoundingClientRect();
+        if (rect.right > window.innerWidth - pad) {
+            tooltip.style.left = Math.max(pad, window.innerWidth - rect.width - pad) + 'px';
         }
-        parts.sort();
-        return parts.join('|');
-    }
-
-    function availableCounts() {
-        const counts = new Map();
-        for (const stack of app.inventory.values()) {
-            counts.set(stack.id, (counts.get(stack.id) || 0) + stack.count);
-        }
-        return counts;
-    }
-
-    function canCraftRecipe(recipe, counts) {
-        const order = recipe._candidateLists
-            .map((list) => list.filter((id) => (counts.get(id) || 0) > 0))
-            .sort((a, b) => a.length - b.length);
-        if (!order.length || order.some((list) => !list.length)) return false;
-        const remaining = new Map(counts);
-        let nodes = 0;
-        function visit(index) {
-            if (index >= order.length) return true;
-            if (++nodes > 5000) return false;
-            for (const id of order[index]) {
-                if ((remaining.get(id) || 0) <= 0) continue;
-                remaining.set(id, remaining.get(id) - 1);
-                if (visit(index + 1)) return true;
-                remaining.set(id, remaining.get(id) + 1);
-            }
-            return false;
-        }
-        return visit(0);
-    }
-
-    function refreshCraftability(force = false) {
-        const key = inventoryKey();
-        if (!force && key === lastInventoryKey) return;
-        lastInventoryKey = key;
-        const counts = availableCounts();
-        for (const recipe of recipes) {
-            recipe._craftable = canCraftRecipe(recipe, counts);
-        }
-        for (const collection of allCollections) {
-            collection.hasCraftable = collection.entries.some((recipe) => recipe._craftable);
+        if (rect.bottom > window.innerHeight - pad) {
+            tooltip.style.top = Math.max(pad, event.clientY - rect.height - pad) + 'px';
         }
     }
 
-    function currentSlotIndex() {
-        return Math.floor(Date.now() / SLOT_MS);
+    function positionTooltip(event) {
+        if (touchMode) return;
+        if (!tooltip.hidden) placeTooltip(event);
     }
 
-    function displayedEntries(collection) {
-        if (!collection) return [];
-        if (!filterCraftable) return collection.entries;
-        const entries = collection.entries.filter((recipe) => recipe._craftable);
-        return entries.length ? entries : collection.entries;
-    }
-
-    function currentRecipe(collection) {
-        const entries = displayedEntries(collection);
-        if (!entries.length) return null;
-        return entries[currentSlotIndex() % entries.length] || null;
-    }
-
-    function computeVisibleCollections() {
-        let list = collectionsByTab[selectedTab] || [];
-        if (query) {
-            list = list.filter((collection) => collection.searchText.includes(query));
+    function showTooltipParts(parts, event, options = {}) {
+        const touchHeld = Boolean(options.touchHeld);
+        tooltip.replaceChildren();
+        for (const part of parts) {
+            const line = document.createElement('div');
+            if (part.hint) line.className = 'hint';
+            appendShadowedText(line, part.text);
+            tooltip.append(line);
         }
-        if (filterCraftable) {
-            list = list.filter((collection) => collection.hasCraftable);
+        if (hoveredPonderId) appendPonderUI();
+        tooltip.classList.toggle('touch-held-tooltip', touchHeld);
+        if (!touchHeld) {
+            touchHeldVisible = false;
+            touchHeldSignature = '';
+            tooltip.style.left = '';
+            tooltip.style.top = '';
         }
-        return list;
+        tooltip.hidden = false;
+        if (!touchHeld) placeTooltip(event);
+        updatePonderUI();
     }
 
-    function selectTab(index) {
-        if (index === selectedTab) return;
-        closeRecipeOverlay();
-        selectedTab = index;
-        page = 0;
-        hideTooltip();
-        updateTabSelection();
-        renderRecipePage();
+    function showSimpleTooltip(text, event) {
+        if (touchMode) return;
+        setHoveredPonder(null);
+        showTooltipParts([{ text }], event);
     }
 
-    function updateTabSelection() {
-        tabs.forEach((button, index) => {
-            button.classList.toggle('selected', index === selectedTab);
-        });
-    }
-
-    function updateFilterButton() {
-        filterButton.classList.toggle('enabled', filterCraftable);
-        filterButton.setAttribute('aria-pressed', String(filterCraftable));
-        filterButton.setAttribute('aria-label', filterCraftable ? '只显示可合成' : '显示全部配方');
-    }
-
-    function renderRecipePage() {
-        refreshCraftability();
-        visibleCollections = computeVisibleCollections();
-        totalPages = Math.max(1, Math.ceil(visibleCollections.length / PAGE_SIZE));
-        if (page >= totalPages) page = totalPages - 1;
-        if (page < 0) page = 0;
-        updateTabSelection();
-
-        for (let i = 0; i < PAGE_SIZE; i++) {
-            const button = gridButtons[i];
-            const collection = visibleCollections[page * PAGE_SIZE + i];
-            if (!collection) {
-                button.hidden = true;
-                button.replaceChildren();
-                button._collection = null;
-                continue;
-            }
-            button.hidden = false;
-            button._collection = collection;
-            renderRecipeButton(button, collection);
+    function showRecipeTooltip(collection, recipe, event) {
+        if (touchMode || !recipe) return;
+        setHoveredPonder(recipe.result.id, false, '合成后可思索');
+        const parts = [{ text: recipeName(recipe.result.id) }];
+        const entries = view ? view.getDisplayedEntries(collection) : collection.entries;
+        const count = entries.length;
+        if (count > 1) {
+            parts.push({ text: '共 ' + count + ' 个配方', hint: true });
+            parts.push({ text: '单击鼠标右键获取更多信息' });
         }
-
-        pageNumber.hidden = totalPages <= 1;
-        pageNumber.textContent = (page + 1) + '/' + totalPages;
-        previousButton.hidden = !(totalPages > 1 && page > 0);
-        nextButton.hidden = !(totalPages > 1 && page < totalPages - 1);
-        lastSlotIndex = currentSlotIndex();
+        showTooltipParts(parts, event);
     }
 
-    function renderRecipeButton(button, collection) {
-        const entries = displayedEntries(collection);
-        const recipe = currentRecipe(collection);
-        button.className = 'recipe-button';
-        button.classList.toggle('craftable', collection.hasCraftable);
-        button.classList.toggle('uncraftable', !collection.hasCraftable);
-        if (entries.length > 1) button.classList.add('many');
-        button.replaceChildren();
-        if (!recipe) {
-            button.hidden = true;
-            return;
-        }
-        button.hidden = false;
-        button.dataset.recipe = recipe.result.id;
-        button.dataset.category = collection.category || '';
-        button.dataset.group = collection.group || '';
-        const stacked = entries.length > 1
-            && entries.every((entry) => entry.result.id === recipe.result.id);
-        if (stacked) {
-            const back = document.createElement('div');
-            back.className = 'recipe-icon back';
-            appendIcon(back, recipe.result.id);
-            button.append(back);
-        }
-        const front = document.createElement('div');
-        front.className = 'recipe-icon front';
-        appendIcon(front, recipe.result.id);
-        button.append(front);
+    function hideTooltip() {
+        hoveredPonderId = null;
+        hoveredPonderEnabled = false;
+        hoveredPonderNote = '';
+        hoveredPonderTouch = false;
+        touchHeldVisible = false;
+        touchHeldSignature = '';
+        resetPonder();
+        tooltip.classList.remove('touch-held-tooltip');
+        tooltip.style.left = '';
+        tooltip.style.top = '';
+        tooltip.hidden = true;
     }
 
-    function refreshVisibleIcons() {
-        for (const button of gridButtons) {
-            if (!button.hidden && button._collection) {
-                renderRecipeButton(button, button._collection);
-            }
-        }
-    }
-
+    const iconTemplates = new Map();
     function appendIcon(container, itemId) {
         if (!itemId) return;
         const layer = document.createElement('div');
@@ -1256,8 +783,7 @@
         clearGhost();
         const placements = app.recipePlacements(recipe);
         for (const placement of placements) {
-            const slot = app.slots.get(placement.slotId);
-            addGhost(slot, displayItemForSpec(placement.spec), false);
+            addGhost(app.slots.get(placement.slotId), displayItemForSpec(placement.spec), false);
         }
         const resultSlot = app.recipeLayout && app.recipeLayout.result
             ? app.slots.get(app.recipeLayout.result)
@@ -1283,70 +809,46 @@
         appendIcon(icon, itemId);
     }
 
-    function openRecipeOverlay(button, collection) {
-        const entries = displayedEntries(collection)
-            .slice()
-            .sort((a, b) => (b._craftable ? 1 : 0) - (a._craftable ? 1 : 0));
-        if (entries.length <= 1) return;
-        closeRecipeOverlay();
-        hideTooltip();
-        const maxRow = entries.length <= 16 ? 4 : 5;
-        const rows = Math.ceil(entries.length / maxRow);
-        const width = Math.min(entries.length, maxRow) * 25 + 8;
-        const height = rows * 25 + 8;
-        overlay.style.width = width + 'px';
-        overlay.style.height = height + 'px';
-        let left = button.offsetLeft;
-        let top = button.offsetTop;
-        left = Math.max(0, Math.min(147 - width, left));
-        top = Math.max(0, Math.min(166 - height, top));
-        overlay.style.left = left + 'px';
-        overlay.style.top = top + 'px';
-        overlay.replaceChildren();
-
-        entries.forEach((recipe, index) => {
-            const option = document.createElement('button');
-            option.type = 'button';
-            option.className = 'recipe-overlay-button';
-            if (!recipe._craftable) option.classList.add('disabled');
-            option.style.left = (25 * (index % maxRow)) + 'px';
-            option.style.top = (1 + 25 * Math.floor(index / maxRow)) + 'px';
-            option.setAttribute('aria-label', recipeName(recipe.result.id));
-            const placements = app.recipePlacements(recipe);
-            for (const placement of placements) {
-                appendMiniIcon(option, displayItemForSpec(placement.spec), placement.slotId);
-            }
-            option.addEventListener('mouseenter', (event) => {
-                showSimpleTooltip(recipeName(recipe.result.id), event);
-            });
-            option.addEventListener('mousemove', positionTooltip);
-            option.addEventListener('mouseleave', hideTooltip);
-            option.addEventListener('click', (event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                closeRecipeOverlay();
-                hideTooltip();
-                activateRecipeEntry(recipe, event.shiftKey);
-                playClickSound();
-            });
-            overlay.append(option);
-        });
-        overlay.hidden = false;
-    }
-
     function closeRecipeOverlay() {
-        overlay.hidden = true;
-        overlay.replaceChildren();
+        if (view) view.closeOverlay();
     }
 
-    function activateRecipe(button, shiftKey) {
-        const collection = button._collection;
-        if (!collection) return;
-        const recipe = currentRecipe(collection);
-        if (!recipe) return;
-        closeRecipeOverlay();
-        hideTooltip();
-        activateRecipeEntry(recipe, Boolean(shiftKey));
+    function inventoryKey() {
+        const parts = [];
+        for (const [slotId, stack] of app.inventory) {
+            parts.push(slotId + '=' + stack.id + '*' + stack.count);
+        }
+        parts.sort();
+        return parts.join('|');
+    }
+
+    function availableCounts() {
+        const counts = new Map();
+        for (const stack of app.inventory.values()) {
+            counts.set(stack.id, (counts.get(stack.id) || 0) + stack.count);
+        }
+        return counts;
+    }
+
+    function canCraftRecipe(recipe, counts) {
+        const order = recipe._candidateLists
+            .map((list) => list.filter((id) => (counts.get(id) || 0) > 0))
+            .sort((a, b) => a.length - b.length);
+        if (!order.length || order.some((list) => !list.length)) return false;
+        const remaining = new Map(counts);
+        let nodes = 0;
+        function visit(index) {
+            if (index >= order.length) return true;
+            if (++nodes > 5000) return false;
+            for (const id of order[index]) {
+                if ((remaining.get(id) || 0) <= 0) continue;
+                remaining.set(id, remaining.get(id) - 1);
+                if (visit(index + 1)) return true;
+                remaining.set(id, remaining.get(id) + 1);
+            }
+            return false;
+        }
+        return visit(0);
     }
 
     function activateRecipeEntry(recipe, shiftKey) {
@@ -1357,130 +859,136 @@
         } else {
             clearGhost();
         }
-        refreshCraftability(true);
-        renderRecipePage();
+        if (view) {
+            view.refresh(true);
+            view.render();
+        }
     }
 
-    function appendShadowedText(parent, text) {
-        const value = String(text ?? '');
-        let run = '';
-        let ascii = null;
-        const flush = () => {
-            if (!run) return;
-            const span = document.createElement('span');
-            span.className = ascii ? 'mc-shadow-ascii' : 'mc-shadow-unicode';
-            span.textContent = run;
-            parent.append(span);
-            run = '';
+    function decorateOverlayOption(option, recipe) {
+        option.querySelector('.recipe-icon')?.remove();
+        const placements = app.recipePlacements(recipe);
+        for (const placement of placements) {
+            appendMiniIcon(option, displayItemForSpec(placement.spec), placement.slotId);
+        }
+    }
+
+    async function loadNamespaceNames(recipeList) {
+        const namespaceSet = new Set();
+        const addId = (id) => {
+            if (typeof id !== 'string' || id.startsWith('#')) return;
+            const { namespace } = splitItemId(id);
+            if (namespace !== DEFAULT_NAMESPACE) namespaceSet.add(namespace);
         };
-        for (const char of value) {
-            const isAscii = char.codePointAt(0) < 128;
-            if (ascii !== null && isAscii !== ascii) flush();
-            ascii = isAscii;
-            run += char;
+        for (const recipe of recipeList) {
+            if (recipe.result) addId(recipe.result.id);
+            for (const spec of recipe.ingredients || []) {
+                for (const alt of spec) addId(alt);
+            }
+            for (const spec of Object.values(recipe.key || {})) {
+                for (const alt of Array.isArray(spec) ? spec : []) addId(alt);
+            }
         }
-        flush();
-    }
-
-    function placeTooltip(event) {
-        const pad = 8;
-        tooltip.style.left = (event.clientX + 12) + 'px';
-        tooltip.style.top = (event.clientY + 12) + 'px';
-        const rect = tooltip.getBoundingClientRect();
-        if (rect.right > window.innerWidth - pad) {
-            tooltip.style.left = Math.max(pad, window.innerWidth - rect.width - pad) + 'px';
+        for (const stack of app.inventory.values()) addId(stack.id);
+        for (const values of tags.values()) {
+            for (const id of values) addId(id);
         }
-        if (rect.bottom > window.innerHeight - pad) {
-            tooltip.style.top = Math.max(pad, event.clientY - rect.height - pad) + 'px';
-        }
+        await Promise.all(Array.from(namespaceSet, async (namespace) => {
+            for (const locale of ['zh_cn', 'en_us']) {
+                const response = await fetch(`assets/${namespace}/lang/${locale}.json`).catch(() => null);
+                if (!response || !response.ok) continue;
+                const lang = await response.json().catch(() => null);
+                if (!lang || typeof lang !== 'object') continue;
+                for (const prefix of [`item.${namespace}.`, `block.${namespace}.`]) {
+                    for (const [key, value] of Object.entries(lang)) {
+                        if (!key.startsWith(prefix) || typeof value !== 'string') continue;
+                        names[`${namespace}:${key.slice(prefix.length)}`] = value;
+                    }
+                }
+                break;
+            }
+        }));
     }
 
-    function positionTooltip(event) {
-        if (touchMode) return;
-        if (!tooltip.hidden) placeTooltip(event);
-    }
-
-    function showTooltipParts(parts, event, options = {}) {
-        const touchHeld = Boolean(options.touchHeld);
-        tooltip.replaceChildren();
-        for (const part of parts) {
-            const line = document.createElement('div');
-            if (part.hint) line.className = 'hint';
-            appendShadowedText(line, part.text);
-            tooltip.append(line);
-        }
-        if (hoveredPonderId) appendPonderUI();
-        tooltip.classList.toggle('touch-held-tooltip', touchHeld);
-        if (!touchHeld) {
-            touchHeldVisible = false;
-            touchHeldSignature = '';
-            tooltip.style.left = '';
-            tooltip.style.top = '';
-        }
-        tooltip.hidden = false;
-        if (!touchHeld) placeTooltip(event);
-        updatePonderUI();
-    }
-
-    function showSimpleTooltip(text, event) {
-        if (touchMode) return;
-        setHoveredPonder(null);
-        showTooltipParts([{ text }], event);
-    }
-
-    function showRecipeTooltip(button, event) {
-        if (touchMode) return;
-        const collection = button._collection;
-        if (!collection) return;
-        const recipe = currentRecipe(collection);
-        if (!recipe) return;
-        setHoveredPonder(recipe.result.id, false, '合成后可思索');
-        const entries = displayedEntries(collection);
-        const parts = [{ text: recipeName(recipe.result.id) }];
-        if (entries.length > 1) {
-            parts.push({
-                text: '共 ' + entries.length + ' 个配方',
-                hint: true,
-            });
-            parts.push({
-                text: '单击鼠标右键获取更多信息',
-            });
-        }
-        showTooltipParts(parts, event);
-    }
-
-    function hideTooltip() {
-        hoveredPonderId = null;
-        hoveredPonderEnabled = false;
-        hoveredPonderNote = '';
-        hoveredPonderTouch = false;
-        touchHeldVisible = false;
-        touchHeldSignature = '';
-        resetPonder();
-        tooltip.classList.remove('touch-held-tooltip');
-        tooltip.style.left = '';
-        tooltip.style.top = '';
-        tooltip.hidden = true;
-    }
-
+    let lastInventoryKey = '';
     function startPolling() {
         setInterval(() => {
-            if (!bookOpen || !recipes.length) return;
-            if (inventoryKey() !== lastInventoryKey) {
-                closeRecipeOverlay();
-                refreshCraftability(true);
-                renderRecipePage();
-                return;
-            }
-            const index = currentSlotIndex();
-            if (index !== lastSlotIndex) {
-                lastSlotIndex = index;
-                refreshVisibleIcons();
+            if (!bookOpen || !view) return;
+            const key = inventoryKey();
+            if (key !== lastInventoryKey) {
+                lastInventoryKey = key;
+                view.refresh(true);
+                view.render();
             }
         }, 250);
     }
 
-    updateFilterButton();
+    function load() {
+        Promise.all([
+            fetch('data/recipe-index.json').then((response) => {
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                return response.json();
+            }),
+            fetch('data/item-names.json').then((response) => (response.ok ? response.json() : {})).catch(() => ({})),
+        ]).then(async ([raw, nameData]) => {
+            names = {};
+            for (const [key, value] of Object.entries(nameData && typeof nameData === 'object' ? nameData : {})) {
+                names[normalizeItemId(key)] = value;
+            }
+            tags = new Map();
+            for (const [name, values] of Object.entries((raw && raw.tags) || {})) {
+                if (Array.isArray(values)) tags.set(name, new Set(values.map((id) => normalizeItemId(id))));
+            }
+            const craftingRecipes = (raw && Array.isArray(raw.recipes) ? raw.recipes : [])
+                .filter((recipe) => recipe && (recipe.type === 'shaped' || recipe.type === 'shapeless'));
+            await loadNamespaceNames(craftingRecipes);
+            if (app.recipeReady) {
+                try {
+                    await app.recipeReady;
+                } catch (error) {
+                    console.warn('Recipe book: recipe index is not ready', error);
+                }
+            }
+            lastInventoryKey = inventoryKey();
+            view = createRecipeBookView({
+                root,
+                recipes: craftingRecipes,
+                tags,
+                tabs: TABS,
+                pageSize: 20,
+                filterDefault: true,
+                filterOnText: '只显示可合成',
+                filterOffText: '显示全部配方',
+                groupKey: (recipe) => (typeof recipe.group === 'string' && recipe.group ? recipe.group : null),
+                categoryFor: (recipe) => (CATEGORY_ORDER.includes(recipe.category) ? recipe.category : 'misc'),
+                canUse: canCraftRecipe,
+                counts: availableCounts,
+                inventoryKey,
+                nameFor: recipeName,
+                itemBuilder: build,
+                onActivate: (collection, recipe, event) => {
+                    closeRecipeOverlay();
+                    hideTooltip();
+                    activateRecipeEntry(recipe, Boolean(event && event.shiftKey));
+                },
+                onHover: (collection, recipe, event) => showRecipeTooltip(collection, recipe, event),
+                onMove: positionTooltip,
+                onLeave: hideTooltip,
+                onHint: showSimpleTooltip,
+                sound: playClickSound,
+                decorateOverlayOption,
+            });
+            lastInventoryKey = inventoryKey();
+            setBookOpen(bookOpen);
+            startPolling();
+        }).catch((error) => {
+            console.error('Failed to load recipe book data', error);
+        });
+    }
+
+    const craftingGui = document.getElementById('craftingGui');
+    if (craftingGui) craftingGui.addEventListener('pointerdown', () => clearGhost());
+
     setInterval(syncTouchHeldTooltip, 100);
     load();
 })();

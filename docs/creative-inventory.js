@@ -6,6 +6,22 @@
     const PANEL_H = 136;
     const PANEL_TOP = 28;
     const STAGE_H = 192;
+    const PAGER_H = 24;
+    const SHELL_H = STAGE_H + PAGER_H;
+    const TABS_PER_PAGE = 10;
+    const PERSISTENT_TAB_KEYS = new Set(['hotbar', 'search', 'op_blocks', 'inventory']);
+    const PAGED_TAB_SLOTS = [
+        { row: 'top', column: 0 },
+        { row: 'top', column: 1 },
+        { row: 'top', column: 2 },
+        { row: 'top', column: 3 },
+        { row: 'top', column: 4 },
+        { row: 'bottom', column: 0 },
+        { row: 'bottom', column: 1 },
+        { row: 'bottom', column: 2 },
+        { row: 'bottom', column: 3 },
+        { row: 'bottom', column: 4 },
+    ];
     const SLOT = 18;
     const GRID_COLS = 9;
     const GRID_ROWS = 5;
@@ -39,6 +55,16 @@
     let hoveredSlotRecord = null;
     let hoveredPointerX = 0;
     let hoveredPointerY = 0;
+    let onlyObtained = false;
+    let currentTabPage = 0;
+    let tabPageCount = 1;
+    let recipeData = null;
+    let recipeEntries = [];
+    const tagItems = new Map();
+    let reachableItems = new Set();
+    let recipeResultIds = new Set();
+    let recipeCycleItems = new Set();
+    let recipeUsedIngredients = new Set();
 
     const overlay = document.createElement('div');
     overlay.className = 'creative-overlay';
@@ -61,6 +87,31 @@
     searchInput.spellcheck = false;
     searchInput.hidden = true;
 
+    const searchMirror = document.createElement('div');
+    searchMirror.className = 'creative-search-mirror';
+    searchMirror.setAttribute('aria-hidden', 'true');
+    searchMirror.hidden = true;
+    const searchMirrorText = document.createElement('div');
+    searchMirrorText.className = 'creative-search-mirror-text';
+    searchMirror.append(searchMirrorText);
+
+    const searchMeasure = document.createElement('div');
+    searchMeasure.className = 'creative-search-measure';
+    document.body.append(searchMeasure);
+
+    const onlyToggle = document.createElement('label');
+    onlyToggle.className = 'creative-only-toggle';
+    const onlyCheckbox = document.createElement('input');
+    onlyCheckbox.type = 'checkbox';
+    onlyCheckbox.className = 'creative-only-input';
+    onlyCheckbox.setAttribute('aria-label', '只显示已有物品');
+    const onlyBox = document.createElement('span');
+    onlyBox.className = 'creative-only-box';
+    const onlyLabel = document.createElement('span');
+    onlyLabel.className = 'creative-only-label';
+    onlyLabel.textContent = '只显示已有物品';
+    onlyToggle.append(onlyCheckbox, onlyBox, onlyLabel);
+
     const gridLayer = document.createElement('div');
     gridLayer.className = 'creative-grid';
     const mainLayer = document.createElement('div');
@@ -78,9 +129,29 @@
     destroyButton.setAttribute('aria-label', '销毁物品');
     destroyButton.hidden = true;
 
-    panel.append(titleEl, searchInput, gridLayer, mainLayer, hotbarLayer, scroller, destroyButton);
+    panel.append(titleEl, searchMirror, searchInput, onlyToggle, gridLayer, mainLayer, hotbarLayer, scroller, destroyButton);
     stage.append(panel);
-    overlay.append(stage);
+
+    const shell = document.createElement('div');
+    shell.className = 'creative-shell';
+
+    const pager = document.createElement('div');
+    pager.className = 'creative-pager';
+    const previousPageButton = document.createElement('button');
+    previousPageButton.type = 'button';
+    previousPageButton.className = 'creative-page-button previous';
+    previousPageButton.textContent = '<';
+    previousPageButton.setAttribute('aria-label', '上一页');
+    const nextPageButton = document.createElement('button');
+    nextPageButton.type = 'button';
+    nextPageButton.className = 'creative-page-button next';
+    nextPageButton.textContent = '>';
+    nextPageButton.setAttribute('aria-label', '下一页');
+    const pageLabel = document.createElement('div');
+    pageLabel.className = 'creative-page-label';
+    pager.append(previousPageButton, pageLabel, nextPageButton);
+    shell.append(pager, stage);
+    overlay.append(shell);
     document.body.append(overlay);
 
     const tooltip = document.createElement('div');
@@ -179,6 +250,69 @@
         tryFocusSearch();
     }
 
+    function appendSearchRuns(parent, text) {
+        let run = '';
+        let ascii = null;
+        const flush = () => {
+            if (!run) return;
+            const span = document.createElement('span');
+            span.className = ascii ? 'creative-search-ascii' : 'creative-search-unicode';
+            span.textContent = run;
+            parent.append(span);
+            run = '';
+        };
+        for (const char of text) {
+            const isAscii = char.codePointAt(0) < 128;
+            if (ascii !== null && isAscii !== ascii) flush();
+            ascii = isAscii;
+            run += char;
+        }
+        flush();
+    }
+
+    function measureSearchText(text) {
+        searchMeasure.replaceChildren();
+        appendSearchRuns(searchMeasure, text);
+        return searchMeasure.getBoundingClientRect().width;
+    }
+
+    function syncSearchMirrorScroll() {
+        if (searchInput.hidden) return;
+        const value = searchInput.value;
+        if (!value) {
+            searchInput.scrollLeft = 0;
+            searchMirrorText.style.transform = 'translateX(0px)';
+            return;
+        }
+        const width = searchInput.clientWidth || 80;
+        const start = searchInput.selectionStart ?? value.length;
+        const end = searchInput.selectionEnd ?? start;
+        const caretIndex = searchInput.selectionDirection === 'backward' ? start : end;
+        const caretX = measureSearchText(value.slice(0, caretIndex));
+        const totalWidth = measureSearchText(value);
+        let scroll = Math.max(0, Math.min(totalWidth - width, searchInput.scrollLeft || 0));
+        if (totalWidth <= width) {
+            scroll = 0;
+        } else if (caretX < scroll + 1) {
+            scroll = Math.max(0, caretX - 1);
+        } else if (caretX > scroll + width - 1) {
+            scroll = Math.min(totalWidth - width, caretX - width + 1);
+        }
+        searchInput.scrollLeft = scroll;
+        const actualScroll = searchInput.scrollLeft || scroll;
+        searchMirrorText.style.transform = `translateX(${-actualScroll}px)`;
+    }
+
+    function renderSearchMirror() {
+        const value = searchInput.value;
+        const text = value || searchInput.placeholder || '';
+        searchMirror.hidden = searchInput.hidden;
+        searchMirror.classList.toggle('placeholder', !value);
+        searchMirrorText.replaceChildren();
+        appendSearchRuns(searchMirrorText, text);
+        syncSearchMirrorScroll();
+    }
+
     window.addEventListener('keydown', (event) => {
         const token = keyToken(event);
         if (token) pressedKeys.add(token);
@@ -228,6 +362,215 @@
         return true;
     }
 
+    function normalizeRecipeId(value) {
+        if (typeof value !== 'string') return '';
+        if (value.startsWith('#')) return '#' + normalizeRecipeId(value.slice(1));
+        return value.startsWith('minecraft:') ? value.slice('minecraft:'.length) : value;
+    }
+
+    function buildRecipeGraph() {
+        tagItems.clear();
+        recipeEntries = [];
+        recipeResultIds = new Set();
+        if (!recipeData) return;
+        for (const [key, values] of Object.entries(recipeData.tags || {})) {
+            if (!Array.isArray(values)) continue;
+            tagItems.set(normalizeRecipeId(key), values.map(normalizeRecipeId));
+        }
+        for (const recipe of recipeData.recipes || []) {
+            const result = normalizeRecipeId(recipe.result && recipe.result.id);
+            if (!result) continue;
+            const groups = [];
+            if (recipe.type === 'shaped') {
+                const chars = new Set();
+                for (const row of recipe.pattern || []) {
+                    for (const char of row) if (char !== ' ') chars.add(char);
+                }
+                for (const char of chars) {
+                    const group = recipe.key && recipe.key[char];
+                    if (!Array.isArray(group)) continue;
+                    groups.push(group.map(normalizeRecipeId));
+                }
+            } else if (recipe.type === 'shapeless') {
+                for (const group of recipe.ingredients || []) {
+                    if (!Array.isArray(group)) continue;
+                    groups.push(group.map(normalizeRecipeId));
+                }
+            } else if (recipe.type === 'smelting') {
+                const group = Array.isArray(recipe.ingredient) ? recipe.ingredient : [];
+                if (!group.length) continue;
+                groups.push(group.map(normalizeRecipeId));
+            } else {
+                continue;
+            }
+            recipeEntries.push({ result, groups });
+            recipeResultIds.add(result);
+        }
+        buildRecipeCycles();
+    }
+
+    function buildRecipeCycles() {
+        recipeUsedIngredients = new Set();
+        const graph = new Map();
+        const ensureNode = (id) => {
+            if (!graph.has(id)) graph.set(id, new Set());
+            return graph.get(id);
+        };
+        for (const recipe of recipeEntries) {
+            ensureNode(recipe.result);
+            for (const group of recipe.groups) {
+                for (const ingredient of group) {
+                    if (ingredient.startsWith('#')) {
+                        for (const item of tagItems.get(ingredient.slice(1)) || []) {
+                            recipeUsedIngredients.add(item);
+                            ensureNode(item).add(recipe.result);
+                        }
+                    } else {
+                        recipeUsedIngredients.add(ingredient);
+                        ensureNode(ingredient).add(recipe.result);
+                    }
+                }
+            }
+        }
+
+        // Tarjan SCC：同一个强连通分量里的物品可以沿配方互相循环到达。
+        const indexByNode = new Map();
+        const lowByNode = new Map();
+        const stack = [];
+        const onStack = new Set();
+        let nextIndex = 0;
+        const visit = (node) => {
+            indexByNode.set(node, nextIndex);
+            lowByNode.set(node, nextIndex);
+            nextIndex += 1;
+            stack.push(node);
+            onStack.add(node);
+            for (const next of graph.get(node) || []) {
+                if (!indexByNode.has(next)) {
+                    visit(next);
+                    lowByNode.set(node, Math.min(lowByNode.get(node), lowByNode.get(next)));
+                } else if (onStack.has(next)) {
+                    lowByNode.set(node, Math.min(lowByNode.get(node), indexByNode.get(next)));
+                }
+            }
+            if (lowByNode.get(node) !== indexByNode.get(node)) return;
+            const component = [];
+            let current;
+            do {
+                current = stack.pop();
+                onStack.delete(current);
+                component.push(current);
+            } while (current !== node);
+            if (component.length > 1 || (graph.get(node) || new Set()).has(node)) {
+                for (const item of component) recipeCycleItems.add(item);
+            }
+        };
+        for (const node of graph.keys()) {
+            if (!indexByNode.has(node)) visit(node);
+        }
+    }
+
+    function computeReachableItems() {
+        const reachable = new Set();
+        for (const id of obtained) {
+            const normalized = normalizeRecipeId(id);
+            if (normalized) reachable.add(normalized);
+        }
+        if (!recipeData) return reachable;
+        const groupSatisfied = (group) => group.some((entry) => {
+            if (entry.startsWith('#')) {
+                const items = tagItems.get(entry.slice(1)) || [];
+                return items.some((item) => reachable.has(item));
+            }
+            return reachable.has(entry);
+        });
+        let changed = true;
+        while (changed) {
+            changed = false;
+            for (const recipe of recipeEntries) {
+                if (reachable.has(recipe.result)) continue;
+                if (recipe.groups.every(groupSatisfied)) {
+                    reachable.add(recipe.result);
+                    changed = true;
+                }
+            }
+        }
+        return reachable;
+    }
+
+    function recomputeReachable() {
+        reachableItems = computeReachableItems();
+    }
+
+    function isUnobtainable(itemId) {
+        if (!recipeData || !itemId) return false;
+        const unlocked = obtained.has(itemId) || obtained.has(`minecraft:${itemId}`);
+        return !unlocked && !reachableItems.has(normalizeRecipeId(itemId));
+    }
+
+    function recipeInfo() {
+        syncObtained();
+        recomputeReachable();
+        const categories = {};
+        const allUnobtainable = new Set();
+        const allNoRecipe = new Set();
+        const allCycle = new Set();
+        const allNoRecipeNoUse = new Set();
+        const allUnobtainableNoRecipeNoUse = new Set();
+        for (const tab of tabs) {
+            if (tab.type !== 'category') continue;
+            const unobtainable = [];
+            const seen = new Set();
+            for (const itemId of tab.items || []) {
+                if (!itemId || seen.has(itemId) || !isUnobtainable(itemId)) continue;
+                seen.add(itemId);
+                unobtainable.push(itemId);
+            }
+            const noRecipe = unobtainable.filter((itemId) => (
+                !recipeResultIds.has(normalizeRecipeId(itemId))
+            ));
+            const recipeCycle = unobtainable.filter((itemId) => (
+                recipeCycleItems.has(normalizeRecipeId(itemId))
+            ));
+            const noRecipeNoUse = [];
+            const noRecipeNoUseSeen = new Set();
+            if (recipeData) {
+                for (const itemId of tab.items || []) {
+                    if (!itemId || noRecipeNoUseSeen.has(itemId)) continue;
+                    const normalized = normalizeRecipeId(itemId);
+                    if (recipeResultIds.has(normalized) || recipeUsedIngredients.has(normalized)) continue;
+                    noRecipeNoUseSeen.add(itemId);
+                    noRecipeNoUse.push(itemId);
+                }
+            }
+            const unobtainableNoRecipeNoUse = noRecipeNoUse.filter((itemId) => isUnobtainable(itemId));
+            categories[tab.key] = {
+                title: tab.title,
+                unobtainable,
+                noRecipe,
+                recipeCycle,
+                noRecipeNoUse,
+                unobtainableNoRecipeNoUse,
+            };
+            for (const id of unobtainable) allUnobtainable.add(id);
+            for (const id of noRecipe) allNoRecipe.add(id);
+            for (const id of recipeCycle) allCycle.add(id);
+            for (const id of noRecipeNoUse) allNoRecipeNoUse.add(id);
+            for (const id of unobtainableNoRecipeNoUse) allUnobtainableNoRecipeNoUse.add(id);
+        }
+        return {
+            categories,
+            unobtainable: [...allUnobtainable],
+            noRecipe: [...allNoRecipe],
+            recipeCycle: [...allCycle],
+            noRecipeNoUse: [...allNoRecipeNoUse],
+            unobtainableNoRecipeNoUse: [...allUnobtainableNoRecipeNoUse],
+        };
+    }
+
+    window.debug = window.debug && typeof window.debug === 'object' ? window.debug : {};
+    window.debug.recipeInfo = recipeInfo;
+
     function syncObtained() {
         let changed = false;
         for (const stack of app.inventory.values()) {
@@ -236,7 +579,12 @@
         if (app.heldItem && markObtained(app.heldItem.id)) changed = true;
         if (changed) {
             saveObtained();
-            if (!overlay.hidden) updateLocks();
+            recomputeReachable();
+            if (!overlay.hidden) {
+                updateLocks();
+                refreshHoveredSlotTooltip();
+                if (onlyObtained) renderGrid();
+            }
         }
         return changed;
     }
@@ -252,7 +600,10 @@
         }
         const parts = [{ text: nameFor(record.itemId) }];
         if (record.kind === 'grid' && !obtained.has(record.itemId)) {
-            parts.push({ text: '尚未获得', hint: true });
+            parts.push({
+                text: isUnobtainable(record.itemId) ? '不可获得' : '尚未获得',
+                hint: true,
+            });
         }
         showTooltip(parts, event);
     }
@@ -363,7 +714,9 @@
     function setSlot(record, itemId, options = {}) {
         const count = options.count || 0;
         const locked = Boolean(options.locked);
+        const unobtainable = locked && Boolean(options.unobtainable);
         record.el.classList.toggle('locked', locked);
+        record.el.classList.toggle('unobtainable', unobtainable);
         record.lock.hidden = !locked;
         record.count.hidden = !(count > 1);
         record.count.textContent = count > 1 ? String(count) : '';
@@ -386,7 +739,9 @@
         for (const record of gridSlots) {
             if (!record.itemId) continue;
             const locked = !obtained.has(record.itemId);
+            const unobtainable = locked && isUnobtainable(record.itemId);
             record.el.classList.toggle('locked', locked);
+            record.el.classList.toggle('unobtainable', unobtainable);
             record.lock.hidden = !locked;
         }
     }
@@ -407,15 +762,18 @@
     function visibleItems() {
         const tab = selectedTab();
         if (!tab) return [];
+        const matchesFilter = (id) => !onlyObtained || obtained.has(id);
         if (tab.type === 'search') {
             const search = query.trim().toLowerCase();
             const pool = searchPool();
-            if (!search) return pool;
-            return pool.filter((id) => (
-                id.toLowerCase().includes(search) || nameFor(id).toLowerCase().includes(search)
-            ));
+            const filtered = search
+                ? pool.filter((id) => (
+                    id.toLowerCase().includes(search) || nameFor(id).toLowerCase().includes(search)
+                ))
+                : pool;
+            return filtered.filter(matchesFilter);
         }
-        if (tab.type === 'category') return tab.items;
+        if (tab.type === 'category') return (tab.items || []).filter(matchesFilter);
         return [];
     }
 
@@ -432,8 +790,10 @@
         const start = scrollRow * GRID_COLS;
         for (let i = 0; i < gridSlots.length; i++) {
             const itemId = items[start + i] || null;
+            const locked = Boolean(itemId && !obtained.has(itemId));
             setSlot(gridSlots[i], itemId, {
-                locked: Boolean(itemId && !obtained.has(itemId)),
+                locked,
+                unobtainable: locked && isUnobtainable(itemId),
             });
         }
         scroller.hidden = !(tab.type === 'category' || tab.type === 'search');
@@ -508,6 +868,8 @@
         panel.style.backgroundImage = `url("${TEXTURE_BASE}/container/creative_inventory/${background}.png")`;
         titleEl.textContent = tab.type === 'inventory' ? '' : tab.title;
         searchInput.hidden = tab.type !== 'search';
+        onlyToggle.classList.toggle('search', tab.type === 'search');
+        onlyToggle.hidden = tab.type === 'inventory';
         gridLayer.hidden = !(tab.type === 'category' || tab.type === 'search');
         mainLayer.hidden = tab.type !== 'inventory';
         destroyButton.hidden = tab.type !== 'inventory';
@@ -518,6 +880,7 @@
             searchInput.blur();
             searchFocusPending = false;
         }
+        renderSearchMirror();
     }
 
     function updateTabButtons() {
@@ -526,9 +889,70 @@
             if (!button) continue;
             const selected = tab.key === selectedKey;
             button.classList.toggle('selected', selected);
-            const index = Math.max(1, Math.min(7, tab.column + 1));
-            button.style.backgroundImage = `url("${SPRITE_BASE}/tab_${tab.row}_${selected ? 'selected' : 'unselected'}_${index}.png")`;
+            const row = button.dataset.spriteRow || tab.row;
+            const column = Number(button.dataset.spriteColumn ?? tab.column);
+            const index = Math.max(1, Math.min(7, column + 1));
+            button.style.backgroundImage = `url("${SPRITE_BASE}/tab_${row}_${selected ? 'selected' : 'unselected'}_${index}.png")`;
         }
+    }
+
+    function placeTabButton(tab, row, column, alignedRight) {
+        const button = tabButtons.get(tab.key);
+        if (!button) return;
+        button.hidden = false;
+        button.classList.toggle('top', row === 'top');
+        button.classList.toggle('bottom', row === 'bottom');
+        button.style.left = (alignedRight
+            ? PANEL_W - 27 * (7 - column) + 1
+            : 27 * column) + 'px';
+        button.style.top = (row === 'top' ? 0 : 160) + 'px';
+        button.dataset.spriteRow = row;
+        button.dataset.spriteColumn = String(column);
+    }
+
+    function updatePagerControls() {
+        pageLabel.textContent = `${currentTabPage + 1} / ${tabPageCount}`;
+        previousPageButton.disabled = currentTabPage <= 0;
+        nextPageButton.disabled = currentTabPage >= tabPageCount - 1;
+    }
+
+    function updateTabLayout() {
+        const pagedTabs = tabs.filter((tab) => !PERSISTENT_TAB_KEYS.has(tab.key));
+        tabPageCount = Math.max(1, Math.ceil(pagedTabs.length / TABS_PER_PAGE));
+        currentTabPage = Math.max(0, Math.min(currentTabPage, tabPageCount - 1));
+        const start = currentTabPage * TABS_PER_PAGE;
+        for (const tab of tabs) {
+            const button = tabButtons.get(tab.key);
+            if (button) button.hidden = true;
+        }
+        const persistentPositions = {
+            hotbar: { row: 'top', column: 5 },
+            search: { row: 'top', column: 6 },
+            op_blocks: { row: 'bottom', column: 5 },
+            inventory: { row: 'bottom', column: 6 },
+        };
+        for (const tab of tabs) {
+            if (!PERSISTENT_TAB_KEYS.has(tab.key)) continue;
+            const position = persistentPositions[tab.key];
+            if (!position) continue;
+            placeTabButton(tab, position.row, position.column, true);
+        }
+        for (let index = start; index < Math.min(pagedTabs.length, start + TABS_PER_PAGE); index++) {
+            const slot = PAGED_TAB_SLOTS[index - start];
+            if (!slot) continue;
+            placeTabButton(pagedTabs[index], slot.row, slot.column, false);
+        }
+        updatePagerControls();
+        updateTabButtons();
+    }
+
+    function changeTabPage(delta) {
+        if (!dataReady) return;
+        const next = Math.max(0, Math.min(tabPageCount - 1, currentTabPage + delta));
+        if (next === currentTabPage) return;
+        playClickSound();
+        currentTabPage = next;
+        updateTabLayout();
     }
 
     function selectTab(key, focus = false) {
@@ -552,11 +976,7 @@
         for (const tab of tabs) {
             const button = document.createElement('button');
             button.type = 'button';
-            button.className = 'creative-tab ' + tab.row;
-            button.style.left = (tab.alignedRight
-                ? PANEL_W - 27 * (7 - tab.column) + 1
-                : 27 * tab.column) + 'px';
-            button.style.top = (tab.row === 'top' ? 0 : 160) + 'px';
+            button.className = 'creative-tab';
             button.setAttribute('aria-label', tab.title);
             button.addEventListener('click', (event) => {
                 event.preventDefault();
@@ -579,6 +999,7 @@
             tabButtons.set(tab.key, button);
         }
         updateTabButtons();
+        updateTabLayout();
     }
 
     function updateScale() {
@@ -587,8 +1008,8 @@
         const cssScale = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--item-scale')) || 3;
         const base = frameRect && frameRect.width ? frameRect.width / 176 : cssScale;
         const fitW = (window.innerWidth - 8) / PANEL_W;
-        const fitH = (window.innerHeight - 8) / STAGE_H;
-        stage.style.zoom = String(Math.max(0.5, Math.min(base, fitW, fitH)));
+        const fitH = (window.innerHeight - 8) / SHELL_H;
+        shell.style.zoom = String(Math.max(0.5, Math.min(base, fitW, fitH)));
     }
 
     let scaleUpdateScheduled = false;
@@ -660,6 +1081,17 @@
         if (event.target === overlay) closeCreativeInventory();
     });
 
+    previousPageButton.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        changeTabPage(-1);
+    });
+    nextPageButton.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        changeTabPage(1);
+    });
+
     document.addEventListener('keydown', (event) => {
         if (overlay.hidden) return;
         if (event.key === 'Escape') {
@@ -673,6 +1105,17 @@
         query = searchInput.value;
         scrollRow = 0;
         renderGrid();
+        renderSearchMirror();
+    });
+    searchInput.addEventListener('compositionupdate', renderSearchMirror);
+    searchInput.addEventListener('compositionend', renderSearchMirror);
+    searchInput.addEventListener('keyup', syncSearchMirrorScroll);
+    searchInput.addEventListener('click', syncSearchMirrorScroll);
+    searchInput.addEventListener('select', syncSearchMirrorScroll);
+    searchInput.addEventListener('scroll', syncSearchMirrorScroll);
+    searchInput.addEventListener('focus', syncSearchMirrorScroll);
+    document.addEventListener('selectionchange', () => {
+        if (document.activeElement === searchInput) syncSearchMirrorScroll();
     });
     searchInput.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') {
@@ -681,6 +1124,20 @@
             closeCreativeInventory();
         }
     });
+
+    onlyCheckbox.addEventListener('change', () => {
+        onlyObtained = onlyCheckbox.checked;
+        scrollRow = 0;
+        renderGrid();
+        playClickSound();
+    });
+    onlyToggle.addEventListener('mouseenter', (event) => {
+        if (selectedTab() && selectedTab().type === 'search') {
+            showTooltip([{ text: '只显示已有物品' }], event);
+        }
+    });
+    onlyToggle.addEventListener('mousemove', moveTooltip);
+    onlyToggle.addEventListener('mouseleave', hideTooltip);
 
     destroyButton.addEventListener('pointerdown', (event) => {
         event.preventDefault();
@@ -732,19 +1189,37 @@
         renderGrid();
     }
 
-    window.addEventListener('resize', () => {
-        if (!overlay.hidden) updateScale();
-    });
-
     const dataReadyPromise = Promise.all([
         fetch('data/creative-tabs.json').then((response) => {
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             return response.json();
         }),
         fetch('data/item-names.json').then((response) => (response.ok ? response.json() : {})).catch(() => ({})),
-    ]).then(([tabData, nameData]) => {
+        fetch('data/recipe-index.json')
+            .then((response) => (response.ok ? response.json() : null))
+            .catch(() => null),
+    ]).then(([tabData, nameData, recipeIndex]) => {
         tabs = Array.isArray(tabData.tabs) ? tabData.tabs : [];
         names = nameData && typeof nameData === 'object' ? nameData : {};
+        const MOD_TAB_KEY = 'elements_plus';
+        const MOD_ITEM_ID = 'elements-plus:steel_pipe';
+        if (!tabs.some((tab) => tab.key === MOD_TAB_KEY)) {
+            tabs.push({
+                key: MOD_TAB_KEY,
+                title: '元素++',
+                icon: MOD_ITEM_ID,
+                type: 'category',
+                row: 'top',
+                column: 0,
+                alignedRight: false,
+                items: [MOD_ITEM_ID],
+            });
+        }
+        names[MOD_ITEM_ID] = names[MOD_ITEM_ID] || '钢管';
+        names.steel_pipe = names.steel_pipe || '钢管';
+        recipeData = recipeIndex && Array.isArray(recipeIndex.recipes) ? recipeIndex : null;
+        buildRecipeGraph();
+        recomputeReachable();
         const ids = new Set(Array.isArray(tabData.itemIds) ? tabData.itemIds : []);
         for (const tab of tabs) {
             for (const id of tab.items || []) ids.add(id);
@@ -758,12 +1233,20 @@
             pendingOpen = false;
             openCreativeInventory();
         }
+        let info = recipeInfo();
+        info.noRecipe.filter(item => !info.noRecipeNoUse.includes(item)).forEach((itemId) => {
+            markObtained(itemId);
+        });
+        info = recipeInfo();
+        info.recipeCycle.filter(item => !info.noRecipeNoUse.includes(item)).forEach((itemId) => {
+            markObtained(itemId);
+        });
+        recomputeReachable();
     }).catch((error) => {
         console.error('Creative inventory: failed to load data', error);
     });
 
     syncObtained();
-    markObtained('ice');
     setInterval(() => {
         if (!overlay.hidden) refreshInventorySlots();
     }, 250);

@@ -2281,6 +2281,10 @@ function createInventory(options) {
             paintHeld();
             return true;
         },
+        addStackToSlots(stack, slotIds) {
+            if (!stack || !Array.isArray(slotIds) || !slotIds.length) return stack ? stack.count : 0;
+            return addToTargets(stack.id, stack.count, [slotIds]);
+        },
         moveHeldTo(x, y) {
             if (!heldItem) return;
             heldCss.style.left = x + 'px';
@@ -2398,20 +2402,19 @@ window.inventoryApp = createInventory({
         'main.0': 'diamond_sword',
         'main.1': 'diamond_pickaxe',
         'main.2': ['grass_block', 64],
-        'main.3': ['stone', 48],
+        'main.3': ['cobblestone', 48],
         'main.4': ['oak_log', 32],
         'main.5': 'stonecutter',
         'main.6': 'lectern',
         'main.7': ['glass', 16],
         'main.8': ['oak_leaves', 64],
         'main.9': ['bookshelf', 8],
-        'main.10': ['furnace', 2],
-        'main.11': ['oak_planks', 32],
-        'main.12': ['torch', 64],
-        'main.13': ['redstone', 64],
-        'main.14': 'comparator',
-        'main.15': ['snowball', 16],
-        'main.16': ['snowball', 7],
+        'main.10': ['oak_planks', 32],
+        'main.11': ['torch', 64],
+        'main.12': ['redstone', 64],
+        'main.13': 'comparator',
+        'main.14': ['snowball', 16],
+        'main.15': ['snowball', 7],
 
         'hotbar.0': 'iron_sword',
         'hotbar.1': 'bow',
