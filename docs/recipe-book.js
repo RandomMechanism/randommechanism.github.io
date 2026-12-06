@@ -98,6 +98,10 @@
         },
         furnace: {
             type: 'furnace',
+        },
+        name_tag: {
+            type: 'url',
+            url: 'https://randommechanism.github.io/HTMLMaker/',
         }
     };
 
