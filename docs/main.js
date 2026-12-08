@@ -66,7 +66,6 @@ const SPECIAL_ITEM_MODEL_FALLBACKS = {
     infested_stone_bricks: ['block/stone_bricks'],
     infested_deepslate: ['block/deepslate'],
     shelf_mushroom: ['block/shelf_mushroom_stage0'],
-    straw_bed: ['block/straw_bed_head'],
     suspicious_gravel: ['block/suspicious_gravel_0'],
     suspicious_sand: ['block/suspicious_sand_0'],
     test_block: ['block/test_block_start'],
