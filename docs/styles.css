@@ -515,6 +515,7 @@ body.mode-css3d .held {
         calc(1px * var(--item-scale, 1))
         calc(1px * var(--item-scale, 1))
         0 var(--mc-shadow-color);
+    letter-spacing: 0;
 }
 
 .recipe-tooltip .mc-shadow-unicode {
