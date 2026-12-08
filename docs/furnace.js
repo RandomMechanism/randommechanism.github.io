@@ -133,6 +133,12 @@
         return names[id] || String(id).replace(/_/g, ' ');
     }
 
+    function descriptionFor(itemId) {
+        const id = normalizeId(String(itemId || ''));
+        if (!id.startsWith('music_disc_')) return '';
+        return names[`${id}.desc`] || '';
+    }
+
     function normalizeId(id) {
         if (typeof id !== 'string') return id;
         return id.startsWith('minecraft:') ? id.slice('minecraft:'.length) : id;
@@ -353,7 +359,12 @@
             hoveredX = event.clientX;
             hoveredY = event.clientY;
             const stack = record.kind === 'player' ? app.getStack(record.appSlotId) : slotStack(record.slotKey);
-            if (stack) showTooltip([{ text: nameFor(stack.id) }], event);
+            if (stack) {
+                const parts = [{ text: nameFor(stack.id) }];
+                const description = descriptionFor(stack.id);
+                if (description) parts.push({ text: description, hint: true });
+                showTooltip(parts, event);
+            }
         });
         el.addEventListener('mousemove', (event) => {
             hoveredX = event.clientX;

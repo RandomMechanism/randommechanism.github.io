@@ -335,6 +335,12 @@
         return names[itemId] || String(itemId).replace(/_/g, ' ');
     }
 
+    function descriptionFor(itemId) {
+        const id = String(itemId || '').replace(/^minecraft:/, '');
+        if (!id.startsWith('music_disc_')) return '';
+        return names[`${id}.desc`] || '';
+    }
+
     function loadObtained() {
         try {
             const raw = localStorage.getItem(STORAGE_KEY);
@@ -599,6 +605,8 @@
             return;
         }
         const parts = [{ text: nameFor(record.itemId) }];
+        const description = descriptionFor(record.itemId);
+        if (description) parts.push({ text: description, hint: true });
         if (record.kind === 'grid' && !obtained.has(record.itemId)) {
             parts.push({
                 text: isUnobtainable(record.itemId) ? '不可获得' : '尚未获得',

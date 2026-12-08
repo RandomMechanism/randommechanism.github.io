@@ -509,6 +509,8 @@
             setHoveredPonder(null);
         }
         const parts = [{ text: recipeName(held.id) }];
+        const heldDescription = descriptionFor(held.id);
+        if (heldDescription) parts.push({ text: heldDescription, hint: true });
         if (held.id === 'clock') {
             const time = new Date().toLocaleTimeString('zh-CN', {
                 hour: '2-digit',
@@ -582,6 +584,8 @@
             setHoveredPonder(stack.id, true);
         }
         const parts = [{ text: recipeName(stack.id) }];
+        const description = descriptionFor(stack.id);
+        if (description) parts.push({ text: description, hint: true });
         if (!isResultSlot) {
             if (stack.id === 'clock') {
                 const time = new Date().toLocaleTimeString('zh-CN', {
@@ -626,6 +630,12 @@
         if (names[itemId]) return names[itemId];
         const { namespace, path } = splitItemId(itemId);
         return names[`${namespace}:${path}`] || names[path] || String(path).replace(/_/g, ' ');
+    }
+
+    function descriptionFor(itemId) {
+        const { namespace, path } = splitItemId(itemId);
+        if (!path.startsWith('music_disc_')) return '';
+        return names[`${namespace}:${path}.desc`] || names[`${path}.desc`] || '';
     }
 
     function appendShadowedText(parent, text) {
@@ -700,6 +710,8 @@
         if (touchMode || !recipe) return;
         setHoveredPonder(recipe.result.id, false, '合成后可思索');
         const parts = [{ text: recipeName(recipe.result.id) }];
+        const description = descriptionFor(recipe.result.id);
+        if (description) parts.push({ text: description, hint: true });
         const entries = view ? view.getDisplayedEntries(collection) : collection.entries;
         const count = entries.length;
         if (count > 1) {
