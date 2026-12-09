@@ -943,6 +943,7 @@
             if (!PERSISTENT_TAB_KEYS.has(tab.key)) continue;
             const position = persistentPositions[tab.key];
             if (!position) continue;
+            if (tab.key == 'op_blocks') continue;
             placeTabButton(tab, position.row, position.column, true);
         }
         for (let index = start; index < Math.min(pagedTabs.length, start + TABS_PER_PAGE); index++) {
